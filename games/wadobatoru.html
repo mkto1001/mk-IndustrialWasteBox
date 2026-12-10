@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>ワードバトル</title>
+<style>
+  :root{
+    --bg:#eef0f4; --panel:#ffffff; --panel2:#f7f8fa; --ink:#191c2b; --muted:#6b7280;
+    --line:#dde1ea; --accent:#4f46e5; --accent-ink:#fff; --atk:#dc2626; --def:#2563eb;
+    --spd:#059669; --hp:#e11d63; --cri:#d97706; --enemy:#7c2d12; --log-bg:#141625; --log-ink:#e6e8f2;
+    --chip:#eef2ff; --chip-ink:#3730a3; --win:#047857; --lose:#b91c1c;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#10121c; --panel:#1a1d2e; --panel2:#22253a; --ink:#eceef7; --muted:#9aa0b5;
+      --line:#30344d; --accent:#818cf8; --accent-ink:#14152a; --atk:#f87171; --def:#60a5fa;
+      --spd:#34d399; --hp:#fb7185; --cri:#fbbf24; --enemy:#fdba74; --log-bg:#0b0c14; --log-ink:#dfe3f2;
+      --chip:#2b2f52; --chip-ink:#c7cbf7; --win:#34d399; --lose:#f87171;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{overflow-x:hidden}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;line-height:1.55;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+  button,input{font:inherit;min-height:44px}
+  .wrap{max-width:960px;margin:0 auto;padding:16px 14px 40px}
+  h1{font-size:26px;margin:2px 0 2px;letter-spacing:.02em}
+  h1 .en{font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.18em;display:block}
+  .lead{color:var(--muted);font-size:14px;margin:0 0 14px}
+  .record{font-size:12px;color:var(--muted);margin-top:4px}
+  /* input */
+  .summon{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .summon label{font-weight:700;font-size:14px;display:block;margin-bottom:8px}
+  .row{display:flex;gap:8px;flex-wrap:wrap}
+  .row input[type=text]{flex:1 1 180px;min-width:0;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--ink);font-size:20px;font-weight:700;letter-spacing:.08em}
+  .row input[type=text]:focus{outline:none;border-color:var(--accent)}
+  .btn{border:0;border-radius:10px;padding:10px 16px;font-weight:800;cursor:pointer;background:var(--accent);color:var(--accent-ink)}
+  .btn.secondary{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .btn.battle{background:var(--atk);color:#fff;font-size:17px;padding:12px 22px}
+  @media (prefers-color-scheme: dark){.btn.battle{color:#1a0b0b}}
+  .examples{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .examples button{min-height:36px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:999px;padding:4px 12px;cursor:pointer;font-size:13px}
+  .hint{font-size:12px;color:var(--muted);margin:8px 0 0}
+  .error{color:var(--lose);font-size:13px;font-weight:700;margin:8px 0 0;display:none}
+  /* stage */
+  .stages{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 4px}
+  .stage-dot{flex:1 1 86px;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:6px 8px;font-size:12px;text-align:center;min-width:0}
+  .stage-dot b{display:block;font-size:14px;overflow-wrap:anywhere}
+  .stage-dot.now{border-color:var(--accent);border-width:2px}
+  .stage-dot.done{opacity:.55}
+  .stage-dot.done b::after{content:" ✓"}
+  /* versus */
+  .versus{display:grid;grid-template-columns:1fr;gap:12px;margin-top:12px}
+  @media(min-width:720px){.versus{grid-template-columns:1fr 1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;min-width:0}
+  .card.enemy{border-top:5px solid var(--enemy)}
+  .card.player{border-top:5px solid var(--accent)}
+  .card h2{margin:0;font-size:22px;overflow-wrap:anywhere}
+  .card .sub{font-size:12px;color:var(--muted);margin:0 0 8px}
+  .hpbar{height:16px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .hpbar>i{display:block;height:100%;background:var(--hp);transition:width .35s ease}
+  .enemy .hpbar>i{background:var(--enemy)}
+  .hpnum{font-size:13px;font-weight:700;margin:4px 0 10px;font-variant-numeric:tabular-nums}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+  .stat{font-size:13px}
+  .stat .lab{display:flex;justify-content:space-between;font-weight:700}
+  .stat .lab output{font-variant-numeric:tabular-nums}
+  .bar{height:7px;background:var(--panel2);border-radius:99px;overflow:hidden;margin-top:2px}
+  .bar>i{display:block;height:100%}
+  .c-atk>i{background:var(--atk)} .c-def>i{background:var(--def)} .c-spd>i{background:var(--spd)} .c-cri>i{background:var(--cri)} .c-hp>i{background:var(--hp)}
+  .traits{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .trait{background:var(--chip);color:var(--chip-ink);border-radius:8px;padding:5px 9px;font-size:12px;font-weight:700}
+  .trait small{display:block;font-weight:400}
+  .notrait{font-size:12px;color:var(--muted);margin-top:10px}
+  details{margin-top:10px}
+  summary{cursor:pointer;font-weight:700;font-size:13px;min-height:36px;display:flex;align-items:center}
+  .breakdown{font-size:12px;width:100%;border-collapse:collapse}
+  .breakdown td,.breakdown th{border-top:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+  .breakdown .kana{font-size:16px;font-weight:800;white-space:nowrap}
+  /* battle */
+  .battlebox{margin-top:14px;text-align:center}
+  .result{font-size:20px;font-weight:900;min-height:30px;margin:8px 0}
+  .result.win{color:var(--win)} .result.lose{color:var(--lose)}
+  .log{background:var(--log-bg);color:var(--log-ink);border-radius:12px;padding:12px 14px;height:260px;overflow-y:auto;font-size:13px;text-align:left;margin-top:12px;overflow-wrap:anywhere}
+  .log p{margin:0 0 5px}
+  .log .turn{color:#9aa0ff;font-weight:800}
+  .log .crit{color:#fbbf24;font-weight:800}
+  .log .sys{color:#8f96b3}
+  /* rules */
+  .rules{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:16px}
+  .rules h2{margin:0 0 8px;font-size:17px}
+  .rules table{width:100%;border-collapse:collapse;font-size:13px}
+  .rules td,.rules th{border-top:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+  .rules ul{margin:6px 0;padding-left:20px;font-size:13px}
+  .two{display:grid;grid-template-columns:1fr;gap:0 20px}
+  @media(min-width:720px){.two{grid-template-columns:1fr 1fr}}
+  /* mode tabs */
+  .tabs{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:5px;margin:0 0 14px}
+  .tabs button{flex:1;border:0;border-radius:8px;padding:10px 12px;font-weight:800;cursor:pointer;background:transparent;color:var(--muted);font-size:15px}
+  .tabs button.active{background:var(--accent);color:var(--accent-ink)}
+  .tabs button small{display:block;font-size:11px;font-weight:600;opacity:.85}
+  /* pvp inputs */
+  .pvp-grid{display:grid;grid-template-columns:1fr;gap:14px}
+  @media(min-width:720px){.pvp-grid{grid-template-columns:1fr 1fr}}
+  .pvp-side label{font-weight:700;font-size:14px;display:block;margin-bottom:8px}
+  .pvp-side label .tag{display:inline-block;border-radius:6px;padding:1px 8px;margin-right:6px;color:#fff;font-size:12px;vertical-align:2px}
+  .tag-p1{background:var(--accent)} .tag-p2{background:var(--enemy)}
+  @media (prefers-color-scheme: dark){.tag-p1{color:#14152a}.tag-p2{color:#1a0b0b}}
+  .pvp-side input[type=text]{width:100%;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--ink);font-size:20px;font-weight:700;letter-spacing:.08em}
+  .pvp-side input[type=text]:focus{outline:none;border-color:var(--accent)}
+  .pvp-actions{margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .card.p2{border-top:5px solid var(--enemy)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><span class="en">WORD BATTLE</span>ワードバトル</h1>
+  <p class="lead">ひらがなの単語を打ち込むと、文字の並びからステータスが決まる。CPU戦では敵ワードと連戦、対人戦では2つの単語同士でタイマン。強い単語を探すこと自体が攻略になる。</p>
+  <p class="record" id="recordLine"></p>
+
+  <div class="tabs" role="tablist" aria-label="対戦モード">
+    <button type="button" id="tabCpu" class="active" role="tab" aria-selected="true">CPU戦<small>敵ワードと8連戦</small></button>
+    <button type="button" id="tabPvp" role="tab" aria-selected="false">対人戦<small>2つの単語でタイマン</small></button>
+  </div>
+
+  <div id="cpuPanel">
+  <section class="summon" aria-label="単語入力">
+    <label for="wordInput">たたかう単語（ひらがな / カタカナ）</label>
+    <div class="row">
+      <input type="text" id="wordInput" value="かたな" maxlength="16" autocomplete="off" placeholder="例：かたな">
+      <button class="btn" id="genBtn" type="button">ステータス生成</button>
+    </div>
+    <p class="error" id="errMsg"></p>
+    <div class="examples" aria-label="お試し単語">
+      <button type="button" data-word="かたな">かたな</button>
+      <button type="button" data-word="ががが">ががが</button>
+      <button type="button" data-word="しんぶんし">しんぶんし</button>
+      <button type="button" data-word="ああああ">ああああ</button>
+      <button type="button" data-word="すぴっきー">すぴっきー</button>
+      <button type="button" data-word="てつがくしゃ">てつがくしゃ</button>
+      <button type="button" data-word="どらごん">どらごん</button>
+    </div>
+    <p class="hint">同じ単語は必ず同じステータスになります（ランダムなのは戦闘中のクリティカル判定などだけ）。9文字目以降は1文字の伸びが半分になります。</p>
+  </section>
+
+  <div class="stages" id="stageBar" aria-label="連戦ステージ"></div>
+  </div><!-- /cpuPanel -->
+
+  <div id="pvpPanel" style="display:none">
+    <section class="summon" aria-label="対人戦の単語入力">
+      <div class="pvp-grid">
+        <div class="pvp-side">
+          <label for="pvpInput1"><span class="tag tag-p1">1P</span>たたかう単語（ひらがな / カタカナ）</label>
+          <input type="text" id="pvpInput1" value="かたな" maxlength="16" autocomplete="off" placeholder="例：かたな">
+          <div class="examples" aria-label="1Pのお試し単語">
+            <button type="button" data-pvp="1" data-word="かたな">かたな</button>
+            <button type="button" data-pvp="1" data-word="ががが">ががが</button>
+            <button type="button" data-pvp="1" data-word="しんぶんし">しんぶんし</button>
+            <button type="button" data-pvp="1" data-word="すぴっきー">すぴっきー</button>
+          </div>
+        </div>
+        <div class="pvp-side">
+          <label for="pvpInput2"><span class="tag tag-p2">2P</span>たたかう単語（ひらがな / カタカナ）</label>
+          <input type="text" id="pvpInput2" value="どらごん" maxlength="16" autocomplete="off" placeholder="例：どらごん">
+          <div class="examples" aria-label="2Pのお試し単語">
+            <button type="button" data-pvp="2" data-word="どらごん">どらごん</button>
+            <button type="button" data-pvp="2" data-word="ああああ">ああああ</button>
+            <button type="button" data-pvp="2" data-word="てつがくしゃ">てつがくしゃ</button>
+            <button type="button" data-pvp="2" data-word="まおう">まおう</button>
+          </div>
+        </div>
+      </div>
+      <p class="error" id="pvpErrMsg"></p>
+      <div class="pvp-actions">
+        <button class="btn" id="pvpGenBtn" type="button">両方のステータス生成</button>
+        <span class="hint" style="margin:0">ルールはCPU戦とまったく同じ。ステージ補正なしの素のステータスで対決します。</span>
+      </div>
+    </section>
+  </div>
+
+  <div class="versus">
+    <section class="card player" aria-label="自分の単語">
+      <p class="sub" id="pSub">YOU ・ あなたの単語</p>
+      <h2 id="pName">かたな</h2>
+      <div class="hpbar"><i id="pHpBar" style="width:100%"></i></div>
+      <p class="hpnum" id="pHpNum"></p>
+      <div class="stats" id="pStats"></div>
+      <div id="pTraits"></div>
+      <details>
+        <summary>ステータスの内訳を見る</summary>
+        <table class="breakdown"><thead><tr><th>文字</th><th>行</th><th>母音</th><th>加算</th></tr></thead><tbody id="pBreak"></tbody></table>
+        <p class="hint" id="pModNote"></p>
+      </details>
+    </section>
+
+    <section class="card enemy" aria-label="敵の単語">
+      <p class="sub" id="eSub">ENEMY ・ STAGE 1</p>
+      <h2 id="eName">すらいむ</h2>
+      <div class="hpbar"><i id="eHpBar" style="width:100%"></i></div>
+      <p class="hpnum" id="eHpNum"></p>
+      <div class="stats" id="eStats"></div>
+      <div id="eTraits"></div>
+      <details>
+        <summary>ステータスの内訳を見る</summary>
+        <table class="breakdown"><thead><tr><th>文字</th><th>行</th><th>母音</th><th>加算</th></tr></thead><tbody id="eBreak"></tbody></table>
+        <p class="hint" id="eModNote"></p>
+      </details>
+    </section>
+  </div>
+
+  <div class="battlebox">
+    <button class="btn battle" id="battleBtn" type="button">▶ バトル開始</button>
+    <button class="btn secondary" id="nextBtn" type="button" style="display:none">次の敵へ →</button>
+    <button class="btn secondary" id="retryBtn" type="button" style="display:none">もう一度たたかう</button>
+    <div class="result" id="resultLine" aria-live="polite"></div>
+  </div>
+
+  <div class="log" id="battleLog" aria-label="バトルログ"><p class="sys">「バトル開始」を押すと、SPDの速い方から自動で殴り合います。</p></div>
+
+  <section class="rules" aria-label="ルール説明">
+    <h2>ステータスの決まり方</h2>
+    <div class="two">
+      <table>
+        <tr><th>文字の行</th><th>寄り</th></tr>
+        <tr><td>か行</td><td>ATK（攻撃）</td></tr>
+        <tr><td>さ行</td><td>SPD（速さ）</td></tr>
+        <tr><td>た行</td><td>DEF（防御）＋少しHP</td></tr>
+        <tr><td>な行・ま行・ら行</td><td>HP（体力）</td></tr>
+        <tr><td>あ行・は行</td><td>バランス（全ステ少しずつ）</td></tr>
+        <tr><td>や行・わ行</td><td>SPD＋CRI（会心）</td></tr>
+        <tr><td>ん</td><td>HP＋DEF</td></tr>
+        <tr><td>っ</td><td>ATK＋CRI、SPDダウン</td></tr>
+        <tr><td>ー</td><td>SPDアップ</td></tr>
+      </table>
+      <div>
+        <table>
+          <tr><th>母音</th><th>小ボーナス</th></tr>
+          <tr><td>あ段</td><td>ATK +2</td></tr>
+          <tr><td>い段</td><td>SPD +2</td></tr>
+          <tr><td>う段</td><td>CRI +2</td></tr>
+          <tr><td>え段</td><td>DEF +2</td></tr>
+          <tr><td>お段</td><td>HP +6</td></tr>
+        </table>
+        <ul>
+          <li><b>特性「狂戦士」</b>：濁点が2つ以上 → ATK +30%、DEF −30%</li>
+          <li><b>特性「連撃」</b>：同じ文字が連続 → 35%で追加攻撃（60%ダメージ）</li>
+          <li><b>特性「カウンター」</b>：3文字以上の回文 → 受けた後に40%で反撃（50%ダメージ）</li>
+          <li><b>特性「統一」</b>：母音が全部同じ → 全ステ +10%、CRI +5</li>
+          <li>基礎値：HP 50 / ATK 10 / DEF 5 / SPD 10 / CRI 5。ダメージ = ATK − 相手DEF×0.55（最低1）、CRI率で1.6倍。</li>
+          <li>CPU戦では敵はステージが上がるごとに +18%ずつ強化されます（名前のステータスは同じ計算）。対人戦にこの補正はありません。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+"use strict";
+/* ---------- safe storage (display-only record) ---------- */
+var store = {
+  get: function(k){ try { return window.localStorage.getItem(k); } catch(e){ return null; } },
+  set: function(k,v){ try { window.localStorage.setItem(k,v); } catch(e){} }
+};
+
+/* ---------- kana tables ---------- */
+var ROWS = {};
+function reg(chars, row){ for (var i=0;i<chars.length;i++) ROWS[chars[i]] = row; }
+reg("あいうえお","あ"); reg("かきくけこがぎぐげご","か"); reg("さしすせそざじずぜぞ","さ");
+reg("たちつてとだぢづでど","た"); reg("なにぬねの","な"); reg("はひふへほばびぶべぼぱぴぷぺぽ","は");
+reg("まみむめも","ま"); reg("やゆよ","や"); reg("らりるれろ","ら"); reg("わを","わ");
+var VOWEL = {};
+function regv(chars, v){ for (var i=0;i<chars.length;i++) VOWEL[chars[i]] = v; }
+regv("あかさたなはまやらわがざだばぱぁゃ","あ");
+regv("いきしちにひみりゐぎじぢびぴぃ","い");
+regv("うくすつぬふむゆるぐずづぶぷぅゅ","う");
+regv("えけせてねへめれゑげぜでべぺぇ","え");
+regv("おこそとのほもよろをごぞどぼぽぉょ","お");
+var SMALL = {"ゃ":"や","ゅ":"ゆ","ょ":"よ","ぁ":"あ","ぃ":"い","ぅ":"う","ぇ":"え","ぉ":"お"};
+var DAKU = "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ";
+
+function normalize(raw){
+  var s = (raw||"").replace(/\s+/g,"");
+  var out = "";
+  for (var i=0;i<s.length;i++){
+    var c = s[i], code = c.charCodeAt(0);
+    if (code >= 0x30A1 && code <= 0x30F6) c = String.fromCharCode(code - 0x60); // katakana -> hiragana
+    out += c;
+  }
+  return out;
+}
+function isKana(c){ return ROWS[c] || c==="ん" || c==="っ" || c==="ー" || SMALL[c]; }
+
+function analyze(word, stageScale){
+  var chars = Array.from(word);
+  var st = { hp:50, atk:10, def:5, spd:10, cri:5 };
+  var details = [], daku = 0, vowels = [];
+  chars.forEach(function(rawCh, idx){
+    var ch = SMALL[rawCh] ? SMALL[rawCh] : rawCh;
+    var w = idx < 8 ? 1 : 0.5;
+    var add = { hp:0, atk:0, def:0, spd:0, cri:0 };
+    var rowLabel = "―", vowel = VOWEL[ch] || null;
+    if (DAKU.indexOf(ch) >= 0) daku++;
+    if (ch === "ん"){ add.hp = 8; add.def = 3; rowLabel = "ん（特殊）"; }
+    else if (ch === "っ"){ add.atk = 5; add.cri = 3; add.spd = -3; rowLabel = "っ（特殊）"; }
+    else if (rawCh === "ー" || ch === "ー"){ add.spd = 5; rowLabel = "ー（特殊）"; }
+    else {
+      var row = ROWS[ch] || "あ"; rowLabel = row + "行";
+      if (row==="か") add.atk = 6;
+      else if (row==="さ") add.spd = 6;
+      else if (row==="た"){ add.def = 5; add.hp = 2; }
+      else if (row==="な" || row==="ま") add.hp = 10;
+      else if (row==="ら"){ add.hp = 9; add.spd = 1; }
+      else if (row==="や" || row==="わ"){ add.spd = 4; add.cri = 3; }
+      else { add.hp = 3; add.atk = 2; add.def = 2; add.spd = 2; } // あ行・は行 balance
+      if (vowel==="あ") add.atk += 2;
+      else if (vowel==="い") add.spd += 2;
+      else if (vowel==="う") add.cri += 2;
+      else if (vowel==="え") add.def += 2;
+      else if (vowel==="お") add.hp += 6;
+      if (vowel) vowels.push(vowel);
+    }
+    ["hp","atk","def","spd","cri"].forEach(function(k){ st[k] += add[k]*w; });
+    var parts = [];
+    ["hp","atk","def","spd","cri"].forEach(function(k){ if (add[k]) parts.push(k.toUpperCase() + (add[k]*w>0?"+":"") + (add[k]*w)); });
+    details.push({ ch: rawCh, row: rowLabel, vowel: vowel ? vowel+"段" : "―", add: parts.join(" ") || "なし", half: w===0.5 });
+  });
+  var traits = [], mods = [];
+  var hasRepeat = chars.some(function(c,i){ return i>0 && c===chars[i-1]; });
+  var joined = chars.join(""), reversed = chars.slice().reverse().join("");
+  var isPal = chars.length>=3 && joined===reversed;
+  var isUni = vowels.length>=2 && vowels.every(function(v){ return v===vowels[0]; });
+  if (daku>=2){ st.atk = Math.round(st.atk*1.3); st.def = Math.round(st.def*0.7); traits.push({name:"狂戦士", desc:"ATK+30% / DEF−30%"}); mods.push("狂戦士：ATK×1.3、DEF×0.7"); }
+  if (hasRepeat) traits.push({name:"連撃", desc:"35%で追加攻撃"});
+  if (isPal) traits.push({name:"カウンター", desc:"40%で反撃"});
+  if (isUni){ ["hp","atk","def","spd"].forEach(function(k){ st[k]=Math.round(st[k]*1.1); }); st.cri += 5; traits.push({name:"統一", desc:"全ステ+10% / CRI+5"}); mods.push("統一：HP/ATK/DEF/SPD ×1.1、CRI+5"); }
+  ["hp","atk","def","spd"].forEach(function(k){ st[k]=Math.max(1,Math.round(st[k])); });
+  st.cri = Math.min(60, Math.max(1, Math.round(st.cri)));
+  if (stageScale && stageScale !== 1){
+    ["hp","atk","def","spd"].forEach(function(k){ st[k]=Math.round(st[k]*stageScale); });
+    mods.push("ステージ補正：×" + stageScale.toFixed(2));
+  }
+  st.traits = traits; st.details = details; st.mods = mods; st.word = word;
+  st.hasTrait = function(id){ return traits.some(function(t){ return t.name===id; }); };
+  return st;
+}
+
+/* ---------- enemies ---------- */
+var ENEMIES = ["すらいむ","ごぶりん","おおかみ","ごーれむ","どらごん","てつがくしゃ","だーくないと","まおう"];
+var stage = 0, battling = false, player = null, enemy = null;
+var pCur = 0, eCur = 0, timer = null;
+var mode = "cpu"; // "cpu" | "pvp"
+
+var $ = function(id){ return document.getElementById(id); };
+var input = $("wordInput"), logEl = $("battleLog");
+var pvpInput1 = $("pvpInput1"), pvpInput2 = $("pvpInput2");
+
+function statHTML(st){
+  function row(lab, val, max, cls){ var pct = Math.max(3, Math.min(100, val/max*100));
+    return '<div class="stat '+cls+'"><div class="lab"><span>'+lab+'</span><output>'+val+'</output></div><div class="bar"><i style="width:'+pct+'%"></i></div></div>'; }
+  return row("HP", st.hp, 220, "c-hp") + row("ATK", st.atk, 80, "c-atk") + row("DEF", st.def, 60, "c-def") + row("SPD", st.spd, 80, "c-spd") + row("CRI", st.cri, 60, "c-cri");
+}
+function traitsHTML(st){
+  if (!st.traits.length) return '<p class="notrait">特性なし ― 濁点2つ・同字連続・回文・母音統一で付きます</p>';
+  return '<div class="traits">' + st.traits.map(function(t){ return '<span class="trait">'+t.name+'<small>'+t.desc+'</small></span>'; }).join("") + '</div>';
+}
+function breakHTML(st){
+  return st.details.map(function(d){ return '<tr><td class="kana">'+d.ch+'</td><td>'+d.row+(d.half?"（半分）":"")+'</td><td>'+d.vowel+'</td><td>'+d.add+'</td></tr>'; }).join("");
+}
+function renderStages(){
+  $("stageBar").innerHTML = ENEMIES.map(function(w,i){
+    var cls = i===stage ? "stage-dot now" : (i<stage ? "stage-dot done" : "stage-dot");
+    return '<div class="'+cls+'">STAGE '+(i+1)+'<b>'+w+'</b></div>';
+  }).join("");
+}
+function render(){
+  if (player){
+    $("pSub").textContent = mode === "pvp" ? "1P" : "YOU ・ あなたの単語";
+    $("pName").textContent = player.word; $("pStats").innerHTML = statHTML(player);
+    $("pTraits").innerHTML = traitsHTML(player); $("pBreak").innerHTML = breakHTML(player);
+    $("pModNote").textContent = player.mods.length ? "補正：" + player.mods.join(" / ") : "特性による補正はありません。基礎値 HP50 / ATK10 / DEF5 / SPD10 / CRI5 から加算。";
+    $("pHpNum").textContent = "HP " + Math.max(0,Math.round(pCur)) + " / " + player.hp;
+    $("pHpBar").style.width = Math.max(0, pCur/player.hp*100) + "%";
+  }
+  if (enemy){
+    $("eSub").textContent = mode === "pvp" ? "2P" : ("ENEMY ・ STAGE " + (stage+1) + " / " + ENEMIES.length);
+    $("eName").textContent = enemy.word; $("eStats").innerHTML = statHTML(enemy);
+    $("eTraits").innerHTML = traitsHTML(enemy); $("eBreak").innerHTML = breakHTML(enemy);
+    $("eModNote").textContent = enemy.mods.length ? "補正：" + enemy.mods.join(" / ") : "特性による補正はありません。";
+    $("eHpNum").textContent = "HP " + Math.max(0,Math.round(eCur)) + " / " + enemy.hp;
+    $("eHpBar").style.width = Math.max(0, eCur/enemy.hp*100) + "%";
+  }
+  renderStages();
+}
+function loadEnemy(){ var scale = 1 + stage*0.18; enemy = analyze(ENEMIES[stage], scale); eCur = enemy.hp; }
+function generate(){
+  var w = normalize(input.value);
+  var err = $("errMsg");
+  if (!w){ err.textContent = "単語を入力してください。"; err.style.display="block"; return false; }
+  var bad = Array.from(w).filter(function(c){ return !isKana(c); });
+  if (bad.length){ err.textContent = "ひらがな・カタカナだけで入力してください（使えない文字：" + bad.join(" ") + "）"; err.style.display="block"; return false; }
+  err.style.display = "none"; input.value = w;
+  player = analyze(w, 1); pCur = player.hp;
+  $("resultLine").textContent = ""; $("resultLine").className = "result";
+  $("nextBtn").style.display = "none"; $("retryBtn").style.display = "none"; $("battleBtn").style.display = "";
+  render(); return true;
+}
+function validateWord(raw, label){
+  var w = normalize(raw);
+  if (!w) return { error: label + "の単語を入力してください。" };
+  var bad = Array.from(w).filter(function(c){ return !isKana(c); });
+  if (bad.length) return { error: label + "はひらがな・カタカナだけで入力してください（使えない文字：" + bad.join(" ") + "）" };
+  return { word: w };
+}
+function generatePvp(){
+  var err = $("pvpErrMsg");
+  var v1 = validateWord(pvpInput1.value, "1P");
+  if (v1.error){ err.textContent = v1.error; err.style.display = "block"; return false; }
+  var v2 = validateWord(pvpInput2.value, "2P");
+  if (v2.error){ err.textContent = v2.error; err.style.display = "block"; return false; }
+  err.style.display = "none"; pvpInput1.value = v1.word; pvpInput2.value = v2.word;
+  player = analyze(v1.word, 1); pCur = player.hp;
+  enemy = analyze(v2.word, 1); eCur = enemy.hp;
+  $("resultLine").textContent = ""; $("resultLine").className = "result";
+  $("nextBtn").style.display = "none"; $("retryBtn").style.display = "none"; $("battleBtn").style.display = "";
+  render(); return true;
+}
+function setControlsDisabled(dis){
+  $("battleBtn").disabled = dis; $("genBtn").disabled = dis; input.disabled = dis;
+  $("pvpGenBtn").disabled = dis; pvpInput1.disabled = dis; pvpInput2.disabled = dis;
+  $("tabCpu").disabled = dis; $("tabPvp").disabled = dis;
+}
+function log(html, cls){ var p = document.createElement("p"); if (cls) p.className = cls; p.innerHTML = html; logEl.appendChild(p); logEl.scrollTop = logEl.scrollHeight; }
+function esc(s){ return s.replace(/</g,"&lt;"); }
+function damage(attacker, defender){
+  var base = attacker.atk - defender.def*0.55;
+  var dmg = Math.max(1, Math.round(base * (0.9 + Math.random()*0.2)));
+  var crit = Math.random()*100 < attacker.cri;
+  if (crit) dmg = Math.round(dmg*1.6);
+  return { dmg: dmg, crit: crit };
+}
+function attack(att, def, attIsPlayer, turn){
+  var targetHp = attIsPlayer ? eCur : pCur;
+  var r = damage(att, def); targetHp -= r.dmg;
+  log("ターン"+turn+"：<b>"+esc(att.word)+"</b> の攻撃！ <b>"+esc(def.word)+"</b> に " + r.dmg + " ダメージ" + (r.crit ? ' <span class="crit">クリティカル！</span>' : ""), "");
+  if (attIsPlayer) eCur = targetHp; else pCur = targetHp;
+  render();
+  if (targetHp > 0){
+    // 連撃
+    if (att.hasTrait("連撃") && Math.random() < 0.35){
+      var r2 = damage(att, def); var extra = Math.max(1, Math.round(r2.dmg*0.6)); targetHp -= extra;
+      log("　┗ 連撃！ 追加で " + extra + " ダメージ", "");
+      if (attIsPlayer) eCur = targetHp; else pCur = targetHp; render();
+    }
+    // カウンター
+    if (targetHp > 0 && def.hasTrait("カウンター") && Math.random() < 0.4){
+      var cd = Math.max(1, Math.round(def.atk*0.5 - att.def*0.3));
+      if (attIsPlayer) pCur -= cd; else eCur -= cd;
+      log("　┗ <b>"+esc(def.word)+"</b> のカウンター！ " + cd + " ダメージ", "");
+      render();
+    }
+  }
+  return targetHp;
+}
+function endBattle(playerWon){
+  battling = false; setControlsDisabled(false);
+  var res = $("resultLine");
+  if (mode === "pvp"){
+    var winner = playerWon ? player : enemy;
+    var loser = playerWon ? enemy : player;
+    var winnerLabel = playerWon ? "1P" : "2P";
+    log("🏆 <b>"+esc(winner.word)+"</b>（"+winnerLabel+"）の勝利！ <b>"+esc(loser.word)+"</b> は倒れた", "sys");
+    res.textContent = "🏆 " + winnerLabel + "「" + winner.word + "」の勝利！";
+    res.className = "result win";
+    $("nextBtn").style.display = "none"; $("retryBtn").style.display = "";
+    render(); return;
+  }
+  if (playerWon){
+    log("🏆 <b>"+esc(enemy.word)+"</b> を倒した！", "sys");
+    if (stage >= ENEMIES.length-1){ res.textContent = "👑 全ステージ制覇！「" + player.word + "」は最強の単語だった"; res.className = "result win"; $("retryBtn").style.display = ""; }
+    else { res.textContent = "勝利！ 次は「" + ENEMIES[stage+1] + "」"; res.className = "result win"; $("nextBtn").style.display = ""; }
+    try { var prev = parseInt(store.get("wadobatoru_best")||"0",10); if (stage+1 > prev){ store.set("wadobatoru_best", String(stage+1)); showRecord(stage+1); } } catch(e){}
+  } else {
+    log("💀 <b>"+esc(player.word)+"</b> は倒れた… 別の単語を試してみよう", "sys");
+    res.textContent = "敗北… 単語を変えるか、もう一度挑戦"; res.className = "result lose"; $("retryBtn").style.display = "";
+  }
+  render();
+}
+function startBattle(){
+  if (battling) return;
+  if (mode === "pvp"){
+    if (!generatePvp()) return;
+  } else {
+    if (!generate()) return;
+    loadEnemy();
+  }
+  pCur = player.hp; eCur = enemy.hp; render();
+  logEl.innerHTML = "";
+  log("⚔ <b>"+esc(player.word)+"</b>（SPD "+player.spd+"） vs <b>"+esc(enemy.word)+"</b>（SPD "+enemy.spd+"） ― " + (player.spd>=enemy.spd ? "先手は "+esc(player.word)+"！" : "先手は "+esc(enemy.word)+"！"), "sys");
+  battling = true; setControlsDisabled(true);
+  $("nextBtn").style.display = "none"; $("retryBtn").style.display = "none"; $("resultLine").textContent = "";
+  var turn = 1;
+  var order = player.spd >= enemy.spd ? [true, false] : [false, true];
+  var step = 0;
+  timer = setInterval(function(){
+    if (pCur <= 0 || eCur <= 0){ clearInterval(timer); endBattle(eCur <= 0 && pCur > 0 ? true : (eCur<=0)); return; }
+    var attIsPlayer = order[step % 2];
+    if (attIsPlayer) attack(player, enemy, true, turn); else attack(enemy, player, false, turn);
+    step++; if (step % 2 === 0) turn++;
+    if (pCur <= 0 || eCur <= 0){ clearInterval(timer); setTimeout(function(){ endBattle(eCur <= 0 && pCur > 0); }, 350); }
+    if (turn > 60){ clearInterval(timer); endBattle(pCur >= eCur); }
+  }, 650);
+}
+function showRecord(best){
+  $("recordLine").textContent = best > 0 ? "これまでの最高到達：STAGE " + best + " クリア" : "";
+}
+$("genBtn").addEventListener("click", function(){ if (generate()){ loadEnemy(); render(); log("「"+esc(player.word)+"」を生成：HP"+player.hp+" / ATK"+player.atk+" / DEF"+player.def+" / SPD"+player.spd+" / CRI"+player.cri, "sys"); } });
+$("pvpGenBtn").addEventListener("click", function(){ if (generatePvp()){ log("対人戦：1P「"+esc(player.word)+"」 HP"+player.hp+" / ATK"+player.atk+" / DEF"+player.def+" / SPD"+player.spd+" / CRI"+player.cri+"　vs　2P「"+esc(enemy.word)+"」 HP"+enemy.hp+" / ATK"+enemy.atk+" / DEF"+enemy.def+" / SPD"+enemy.spd+" / CRI"+enemy.cri, "sys"); } });
+$("battleBtn").addEventListener("click", startBattle);
+$("nextBtn").addEventListener("click", function(){ stage = Math.min(ENEMIES.length-1, stage+1); loadEnemy(); if (player) pCur = player.hp; $("nextBtn").style.display="none"; $("battleBtn").style.display=""; $("resultLine").textContent=""; logEl.innerHTML=""; log("STAGE "+(stage+1)+"：「"+esc(enemy.word)+"」が現れた！ 単語を変えても、そのままでもOK。", "sys"); render(); });
+$("retryBtn").addEventListener("click", function(){
+  if (mode === "pvp"){
+    if (!generatePvp()) return;
+    logEl.innerHTML = ""; log("再戦！ 1P「"+esc(player.word)+"」 vs 2P「"+esc(enemy.word)+"」 ― 「バトル開始」でもう一度たたかえます。", "sys");
+    return;
+  }
+  loadEnemy(); if (player) pCur = player.hp; $("retryBtn").style.display="none"; $("battleBtn").style.display=""; $("resultLine").textContent=""; render();
+});
+input.addEventListener("keydown", function(e){ if (e.key === "Enter"){ if (generate()){ loadEnemy(); render(); } } });
+[pvpInput1, pvpInput2].forEach(function(el){ el.addEventListener("keydown", function(e){ if (e.key === "Enter"){ generatePvp(); } }); });
+document.querySelectorAll("#cpuPanel .examples button").forEach(function(b){ b.addEventListener("click", function(){ input.value = b.getAttribute("data-word"); if (generate()){ loadEnemy(); render(); } }); });
+document.querySelectorAll("#pvpPanel .examples button").forEach(function(b){ b.addEventListener("click", function(){ var target = b.getAttribute("data-pvp") === "2" ? pvpInput2 : pvpInput1; target.value = b.getAttribute("data-word"); generatePvp(); }); });
+
+/* ---------- mode tabs ---------- */
+function setMode(next){
+  if (battling || next === mode) return;
+  mode = next;
+  var isPvp = mode === "pvp";
+  $("tabCpu").classList.toggle("active", !isPvp); $("tabCpu").setAttribute("aria-selected", String(!isPvp));
+  $("tabPvp").classList.toggle("active", isPvp); $("tabPvp").setAttribute("aria-selected", String(isPvp));
+  $("cpuPanel").style.display = isPvp ? "none" : "";
+  $("pvpPanel").style.display = isPvp ? "" : "none";
+  $("recordLine").style.display = isPvp ? "none" : "";
+  $("nextBtn").style.display = "none"; $("retryBtn").style.display = "none"; $("battleBtn").style.display = "";
+  $("resultLine").textContent = ""; $("resultLine").className = "result";
+  logEl.innerHTML = "";
+  if (isPvp){
+    generatePvp();
+    log("対人戦モード：1Pと2Pの単語を入れて「バトル開始」。ルールはCPU戦と同じ、ステージ補正なしです。", "sys");
+  } else {
+    if (generate()) loadEnemy();
+    render();
+    log("CPU戦モード：単語を入れて敵ワードと連戦します。", "sys");
+  }
+}
+$("tabCpu").addEventListener("click", function(){ setMode("cpu"); });
+$("tabPvp").addEventListener("click", function(){ setMode("pvp"); });
+
+/* init */
+loadEnemy(); generate();
+/* display-only record: read AFTER init/render, never feeds game state */
+setTimeout(function(){ try { showRecord(parseInt(store.get("wadobatoru_best")||"0",10)||0); } catch(e){} }, 0);
+})();
+</script>
+</body>
+</html>

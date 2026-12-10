@@ -1,0 +1,22 @@
+# mk-IndustrialWasteBox
+
+mkto1001 が作ったHTMLミニゲーム（クソゲー）の置き場。
+
+**公開ページ: https://mkto1001.github.io/mk-IndustrialWasteBox/**
+
+## 収録ゲーム
+
+| ゲーム | ファイル | 内容 |
+|---|---|---|
+| ワードバトル | `games/wadobatoru.html` | 打った単語がステータスになって戦う。CPU戦／対人戦 |
+| FLASH GRID | `games/flash-grid.html` | 光った瞬間を叩く反射神経ゲーム |
+| JUST TAP! | `games/just-tap.html` | 0.1秒を狙う1本指ゲーム |
+| TOKEN BURNER '79 | `games/token-burner.html` | トークンを燃やすためだけのゲーム |
+
+## 追加のしかた
+
+1. 単一HTMLファイルを `games/` に置く
+2. トップの `index.html` にカードを1枚足す
+3. push すれば GitHub Pages に反映される
+
+各ゲームは外部ファイルなしの単一HTMLで作ること。`localStorage` は必ず try/catch ラッパー経由で使う（環境によって例外を投げるため）。

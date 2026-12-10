@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>JUST TAP! ― 0.1秒を狙う1本指ゲーム</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; overflow:hidden; }
+  body {
+    font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+    background:#0b0e1a; color:#eef1ff; touch-action:none; user-select:none; -webkit-user-select:none;
+    overscroll-behavior:none;
+  }
+  #app { position:fixed; inset:0; display:flex; flex-direction:column; }
+
+  /* ===== HUD ===== */
+  #hud {
+    padding:calc(10px + env(safe-area-inset-top)) 14px 8px;
+    display:flex; align-items:flex-start; gap:10px; z-index:5;
+    background:linear-gradient(180deg, rgba(11,14,26,.95), rgba(11,14,26,0));
+  }
+  .hud-box { flex:1; min-width:0; }
+  .hud-label { font-size:10px; letter-spacing:.18em; color:#8b93b8; }
+  .hud-value { font-size:26px; font-weight:800; line-height:1.05; font-variant-numeric:tabular-nums; }
+  #comboValue { color:#ffd94d; text-align:center; font-size:30px; }
+  #comboBox { text-align:center; }
+  #comboBox.pop .hud-value { animation:pop .18s ease; }
+  @keyframes pop { 50% { transform:scale(1.25); } }
+  #subValue { font-size:15px; font-weight:700; text-align:right; font-variant-numeric:tabular-nums; }
+  #lives { text-align:right; font-size:14px; letter-spacing:2px; min-height:18px; }
+  #feverBarWrap { height:6px; background:#232842; border-radius:3px; margin:6px 14px 0; overflow:hidden; z-index:5; }
+  #feverBar { height:100%; width:0%; background:linear-gradient(90deg,#ff9a3d,#ffd94d,#ff5da2); transition:width .2s; border-radius:3px; }
+  body.fever #feverBar { animation:feverGlow .5s infinite alternate; }
+  @keyframes feverGlow { from { filter:brightness(1);} to { filter:brightness(1.7);} }
+
+  /* ===== Play field ===== */
+  #field { position:relative; flex:1; overflow:hidden;
+    background:
+      radial-gradient(circle at 20% 15%, rgba(88,80,236,.20), transparent 45%),
+      radial-gradient(circle at 85% 80%, rgba(255,93,162,.14), transparent 45%),
+      #0b0e1a;
+  }
+  #field::before { content:""; position:absolute; inset:0;
+    background-image:linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size:44px 44px; pointer-events:none; }
+  body.fever #field { animation:feverBg .8s infinite alternate; }
+  @keyframes feverBg { from { filter:hue-rotate(0deg);} to { filter:hue-rotate(35deg);} }
+
+  .target { position:absolute; border-radius:50%; transform:translate(-50%,-50%); cursor:pointer; z-index:3; }
+  .target .core {
+    position:absolute; inset:0; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-weight:900; font-size:22px; color:#0b0e1a;
+    background:radial-gradient(circle at 35% 30%, #bffbff, #39d5f0 55%, #1a7fd4);
+    box-shadow:0 0 22px rgba(57,213,240,.65), inset 0 0 0 3px rgba(255,255,255,.55);
+  }
+  .target.gold .core { background:radial-gradient(circle at 35% 30%, #fff7c4, #ffd94d 55%, #f59e0b); box-shadow:0 0 28px rgba(255,217,77,.85), inset 0 0 0 3px rgba(255,255,255,.6); }
+  .target.bomb .core { background:radial-gradient(circle at 35% 30%, #ffb3c2, #f43f5e 55%, #9f1239); box-shadow:0 0 22px rgba(244,63,94,.7), inset 0 0 0 3px rgba(255,255,255,.35); color:#fff; }
+  .target .ring {
+    position:absolute; border-radius:50%; border:3px solid rgba(255,255,255,.9);
+    transform:translate(-50%,-50%); left:50%; top:50%; pointer-events:none;
+  }
+  .target.bomb .ring { border-color:rgba(244,63,94,.85); border-style:dashed; }
+  .target.gold .ring { border-color:rgba(255,217,77,.95); }
+  .target.hit { animation:hitBurst .22s ease-out forwards; }
+  @keyframes hitBurst { 40% { transform:translate(-50%,-50%) scale(1.18); opacity:1; } 100% { transform:translate(-50%,-50%) scale(1.55); opacity:0; } }
+  .target.expired { animation:expire .25s ease-out forwards; }
+  @keyframes expire { 100% { transform:translate(-50%,-50%) scale(.6); opacity:0; } }
+
+  .float-text {
+    position:absolute; transform:translate(-50%,-50%); z-index:6; pointer-events:none;
+    font-weight:900; text-align:center; animation:floatUp .75s ease-out forwards;
+    text-shadow:0 2px 10px rgba(0,0,0,.7); white-space:nowrap;
+  }
+  .float-text .main { font-size:21px; display:block; }
+  .float-text .sub { font-size:13px; display:block; color:#cfd6ff; font-variant-numeric:tabular-nums; }
+  @keyframes floatUp { from { opacity:0; margin-top:8px; } 15% { opacity:1; } to { opacity:0; margin-top:-42px; } }
+  .judge-PERFECT { color:#ffd94d; } .judge-GREAT { color:#39d5f0; }
+  .judge-GOOD { color:#a7f3d0; } .judge-MISS { color:#f43f5e; } .judge-AVOID { color:#c4b5fd; }
+
+  #bigCenter {
+    position:absolute; left:50%; top:42%; transform:translate(-50%,-50%);
+    font-size:64px; font-weight:900; color:#ffd94d; z-index:7; pointer-events:none;
+    text-shadow:0 0 34px rgba(255,217,77,.6); opacity:0;
+  }
+  #bigCenter.show { animation:bigPop 0.9s ease forwards; }
+  @keyframes bigPop { 0% { opacity:0; transform:translate(-50%,-50%) scale(.6);} 20% { opacity:1; transform:translate(-50%,-50%) scale(1.08);} 70% { opacity:1;} 100% { opacity:0; transform:translate(-50%,-50%) scale(1);} }
+
+  /* ===== Overlays ===== */
+  .overlay {
+    position:absolute; inset:0; z-index:10; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:14px; padding:26px 22px calc(26px + env(safe-area-inset-bottom));
+    background:rgba(7,9,20,.88); backdrop-filter:blur(6px); text-align:center;
+  }
+  .overlay.hidden { display:none; }
+  h1 { font-size:42px; font-weight:900; letter-spacing:.02em; line-height:1.1; }
+  h1 .accent { color:#39d5f0; } h1 .accent2 { color:#ffd94d; }
+  .tagline { color:#aab2d5; font-size:14px; line-height:1.7; }
+  .rules { background:#151a30; border:1px solid #262c4d; border-radius:14px; padding:14px 16px; font-size:13px; line-height:2; color:#cfd6ff; text-align:left; max-width:340px; width:100%; }
+  .rules b.p { color:#ffd94d; } .rules b.b { color:#fb7185; } .rules b.g { color:#ffd94d; }
+  .mode-btn {
+    width:100%; max-width:340px; border:none; border-radius:16px; padding:16px;
+    font-size:17px; font-weight:800; color:#0b0e1a; cursor:pointer; text-align:left;
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  .mode-btn small { display:block; font-size:12px; font-weight:600; opacity:.75; margin-top:2px; }
+  .mode-btn:active { transform:scale(.97); }
+  #btnScore { background:linear-gradient(90deg,#39d5f0,#818cf8); }
+  #btnSurvival { background:linear-gradient(90deg,#ffd94d,#fb923c); }
+  .best-line { font-size:12px; color:#8b93b8; font-variant-numeric:tabular-nums; }
+
+  #resultStats { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; max-width:340px; }
+  .stat { background:#151a30; border:1px solid #262c4d; border-radius:12px; padding:10px; }
+  .stat .k { font-size:10px; letter-spacing:.15em; color:#8b93b8; }
+  .stat .v { font-size:21px; font-weight:800; font-variant-numeric:tabular-nums; }
+  #rank { font-size:74px; font-weight:900; line-height:1; color:#ffd94d; text-shadow:0 0 36px rgba(255,217,77,.55); }
+  #timingCanvas { background:#10142a; border:1px solid #262c4d; border-radius:12px; }
+  .plain-btn {
+    border:1px solid #39406e; background:#1a2040; color:#eef1ff; border-radius:14px;
+    padding:13px 26px; font-size:15px; font-weight:700; cursor:pointer;
+  }
+  .plain-btn:active { transform:scale(.97); }
+  #pauseBtn {
+    position:absolute; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); z-index:8;
+    width:52px; height:52px; border-radius:50%; border:1px solid #39406e;
+    background:rgba(26,32,64,.85); color:#eef1ff; font-size:19px; display:none;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="hud-box">
+      <div class="hud-label">SCORE</div>
+      <div class="hud-value" id="scoreValue">0</div>
+    </div>
+    <div class="hud-box" id="comboBox">
+      <div class="hud-label">COMBO</div>
+      <div class="hud-value" id="comboValue">0</div>
+    </div>
+    <div class="hud-box">
+      <div class="hud-label" style="text-align:right">TIME / LIFE</div>
+      <div id="subValue">--</div>
+      <div id="lives"></div>
+    </div>
+  </div>
+  <div id="feverBarWrap"><div id="feverBar"></div></div>
+
+  <div id="field">
+    <div id="bigCenter"></div>
+    <button id="pauseBtn" aria-label="一時停止">⏸</button>
+
+    <!-- Start -->
+    <div class="overlay" id="startScreen">
+      <h1>JUST <span class="accent">TAP</span><span class="accent2">!</span></h1>
+      <p class="tagline">丸が縮んでくる。<br>リングが本体に重なる「その瞬間」にタップ。<br>それだけ。でも 0.1 秒ズレると、もうダメ。</p>
+      <div class="rules">
+        🔵 <b class="p">青丸</b> … ぴったりでタップ（±50ms = PERFECT）<br>
+        ⭐ <b class="g">金丸</b> … PERFECT で 600点。絶対に逃すな<br>
+        💣 <b class="b">赤丸（バグ）</b> … 触るな！ 消えるまで放置で回避ボーナス<br>
+        🔥 コンボ15で <b class="p">FEVER</b>（得点2倍・10秒）
+      </div>
+      <button class="mode-btn" id="btnScore"><span>⏱ スコアアタック<small>60秒で何点取れるか</small></span><span>▶</span></button>
+      <button class="mode-btn" id="btnSurvival"><span>❤️ サバイバル<small>ミス3回で終了。どこまで速さに耐えられるか</small></span><span>▶</span></button>
+      <div class="best-line" id="bestLine"></div>
+    </div>
+
+    <!-- Result -->
+    <div class="overlay hidden" id="resultScreen">
+      <div class="hud-label" id="resultMode">RESULT</div>
+      <div id="rank">S</div>
+      <div class="hud-value" id="finalScore" style="font-size:34px">0</div>
+      <div id="resultStats">
+        <div class="stat"><div class="k">MAX COMBO</div><div class="v" id="stCombo">0</div></div>
+        <div class="stat"><div class="k">ACCURACY</div><div class="v" id="stAcc">0%</div></div>
+        <div class="stat"><div class="k">平均ズレ（タップした分）</div><div class="v" id="stAvg">-- ms</div></div>
+        <div class="stat"><div class="k">PERFECT / GREAT / GOOD / MISS</div><div class="v" id="stCounts" style="font-size:16px">0/0/0/0</div></div>
+      </div>
+      <canvas id="timingCanvas" width="300" height="72"></canvas>
+      <div class="best-line">← 早押し（EARLY）　タイミング分布　遅押し（LATE） →</div>
+      <button class="mode-btn" id="btnRetry" style="background:linear-gradient(90deg,#39d5f0,#818cf8); justify-content:center; text-align:center"><span>もう一回</span></button>
+      <button class="plain-btn" id="btnHome">モード選択に戻る</button>
+    </div>
+
+    <!-- Pause -->
+    <div class="overlay hidden" id="pauseScreen">
+      <h1 style="font-size:30px">一時停止中</h1>
+      <button class="mode-btn" id="btnResume" style="background:linear-gradient(90deg,#39d5f0,#818cf8); justify-content:center; text-align:center"><span>再開する</span></button>
+      <button class="plain-btn" id="btnQuit">やめて戻る</button>
+    </div>
+  </div>
+</div>
+
+<script id="logic">
+/* ===== 純粋ロジック（テスト対象） ===== */
+function judgeTap(errMs, isGold) {
+  var a = Math.abs(errMs);
+  if (a <= 50)  return { label: "PERFECT", pts: isGold ? 600 : 300 };
+  if (a <= 100) return { label: "GREAT",   pts: 200 };
+  if (a <= 160) return { label: "GOOD",    pts: 100 };
+  return { label: "MISS", pts: 0 };
+}
+/* 経過秒 → 次ターゲットまでの間隔(ms)。だんだん短くなる */
+function spawnIntervalMs(elapsedSec) {
+  var v = 880 - elapsedSec * 9;
+  return v < 380 ? 380 : v;
+}
+/* 経過秒 → リングが閉じきるまでの時間(ms)。だんだん速くなる */
+function travelMs(elapsedSec) {
+  var v = 1150 - elapsedSec * 7;
+  return v < 640 ? 640 : v;
+}
+/* スコア・精度 → ランク */
+function rankFor(score, acc, mode) {
+  if (mode === "score") {
+    if (score >= 22000 && acc >= 90) return "SS";
+    if (score >= 17000) return "S";
+    if (score >= 12000) return "A";
+    if (score >= 7500)  return "B";
+    if (score >= 3500)  return "C";
+    return "D";
+  }
+  if (score >= 15000 && acc >= 90) return "SS";
+  if (score >= 11000) return "S";
+  if (score >= 7000)  return "A";
+  if (score >= 4000)  return "B";
+  if (score >= 1500)  return "C";
+  return "D";
+}
+</script>
+
+<script>
+(function () {
+  "use strict";
+  var field = document.getElementById("field");
+  var scoreEl = document.getElementById("scoreValue");
+  var comboEl = document.getElementById("comboValue");
+  var comboBox = document.getElementById("comboBox");
+  var subEl = document.getElementById("subValue");
+  var livesEl = document.getElementById("lives");
+  var feverBar = document.getElementById("feverBar");
+  var bigCenter = document.getElementById("bigCenter");
+  var pauseBtn = document.getElementById("pauseBtn");
+
+  var AC = null;
+  function beep(freq, dur, type, vol) {
+    try {
+      if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === "suspended") AC.resume();
+      var o = AC.createOscillator(), g = AC.createGain();
+      o.type = type || "sine"; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol || 0.12, AC.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+      o.connect(g); g.connect(AC.destination);
+      o.start(); o.stop(AC.currentTime + dur);
+    } catch (e) { /* 音が出ない環境では無音で続行 */ }
+  }
+  function vibrate(ms) { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (e) {} } }
+
+  var S = null; /* game state */
+  function newState(mode) {
+    return {
+      mode: mode, running: true, paused: false,
+      score: 0, combo: 0, maxCombo: 0, lives: 3,
+      startAt: performance.now(), pausedTotal: 0, pauseStart: 0,
+      duration: mode === "score" ? 60000 : Infinity,
+      targets: [], lastSpawn: 0, raf: 0,
+      feverUntil: 0, counts: { PERFECT: 0, GREAT: 0, GOOD: 0, MISS: 0 },
+      errors: [], idSeq: 1
+    };
+  }
+  function now() { return performance.now(); }
+  function elapsedMs() { return now() - S.startAt - S.pausedTotal; }
+  function inFever() { return now() < S.feverUntil; }
+
+  function showBig(text) {
+    bigCenter.textContent = text;
+    bigCenter.classList.remove("show");
+    void bigCenter.offsetWidth;
+    bigCenter.classList.add("show");
+  }
+  function floatText(x, y, label, sub, cls) {
+    var el = document.createElement("div");
+    el.className = "float-text";
+    el.style.left = x + "px"; el.style.top = y + "px";
+    el.innerHTML = '<span class="main judge-' + cls + '">' + label + "</span>" +
+      (sub ? '<span class="sub">' + sub + "</span>" : "");
+    field.appendChild(el);
+    setTimeout(function () { el.remove(); }, 780);
+  }
+  function fmtErr(err) {
+    var sign = err < 0 ? "-" : "+";
+    return sign + Math.abs(Math.round(err)) + "ms" + (err < -8 ? " 早" : err > 8 ? " 遅" : "");
+  }
+
+  function spawnTarget() {
+    var rect = field.getBoundingClientRect();
+    var size = 74 + Math.random() * 24;             /* 74〜98px */
+    var margin = size * 0.85;
+    var x = margin + Math.random() * Math.max(10, rect.width - margin * 2);
+    var y = margin + Math.random() * Math.max(10, rect.height - margin * 2);
+    var roll = Math.random();
+    var kind = roll < 0.14 ? "bomb" : (roll < 0.26 ? "gold" : "normal");
+    var travel = travelMs(elapsedMs() / 1000) * (kind === "bomb" ? 1.15 : 1);
+    var el = document.createElement("div");
+    el.className = "target" + (kind === "gold" ? " gold" : kind === "bomb" ? " bomb" : "");
+    el.style.width = size + "px"; el.style.height = size + "px";
+    el.style.left = x + "px"; el.style.top = y + "px";
+    el.innerHTML = '<div class="ring"></div><div class="core">' +
+      (kind === "bomb" ? "💣" : kind === "gold" ? "★" : "") + "</div>";
+    var t = {
+      id: S.idSeq++, el: el, ring: el.querySelector(".ring"),
+      x: x, y: y, size: size, kind: kind,
+      bornAt: now(), perfectAt: now() + travel, travel: travel, done: false
+    };
+    el.addEventListener("pointerdown", function (e) { e.preventDefault(); onTap(t); }, { passive: false });
+    field.appendChild(el);
+    S.targets.push(t);
+  }
+
+  function removeTarget(t, cls) {
+    t.done = true;
+    if (cls) { t.el.classList.add(cls); setTimeout(function () { t.el.remove(); }, 240); }
+    else t.el.remove();
+  }
+
+  function onTap(t) {
+    if (!S || !S.running || S.paused || t.done) return;
+    var err = now() - t.perfectAt;
+    if (t.kind === "bomb") {
+      removeTarget(t, "hit");
+      S.combo = 0; S.counts.MISS++;
+      floatText(t.x, t.y, "💥 バグ踏んだ!", fmtErr(err), "MISS");
+      beep(110, 0.25, "sawtooth", 0.16); vibrate([60, 40, 60]);
+      damage();
+      updateHud(); return;
+    }
+    var j = judgeTap(err, t.kind === "gold");
+    S.errors.push(err);
+    removeTarget(t, "hit");
+    if (j.label === "MISS") {
+      S.combo = 0; S.counts.MISS++;
+      floatText(t.x, t.y, "MISS", fmtErr(err), "MISS");
+      beep(160, 0.15, "square", 0.08); vibrate(50);
+      if (S.mode === "survival") damage();
+    } else {
+      S.counts[j.label]++;
+      S.combo++; S.maxCombo = Math.max(S.maxCombo, S.combo);
+      var pts = j.pts * (inFever() ? 2 : 1);
+      S.score += pts;
+      floatText(t.x, t.y, j.label, fmtErr(err) + "  +" + pts, j.label);
+      var base = j.label === "PERFECT" ? 660 : j.label === "GREAT" ? 520 : 420;
+      beep(base + Math.min(S.combo, 20) * 12, 0.12, "sine", 0.13);
+      if (j.label === "PERFECT") vibrate(18);
+      comboBox.classList.remove("pop"); void comboBox.offsetWidth; comboBox.classList.add("pop");
+      if (S.combo > 0 && S.combo % 15 === 0 && !inFever()) {
+        S.feverUntil = now() + 10000;
+        document.body.classList.add("fever");
+        showBig("FEVER!!");
+        beep(880, 0.3, "triangle", 0.15);
+      }
+    }
+    updateHud();
+  }
+
+  function expireTarget(t) {
+    if (t.done) return;
+    if (t.kind === "bomb") {
+      removeTarget(t, "expired");
+      var pts = inFever() ? 100 : 50;
+      S.score += pts;
+      floatText(t.x, t.y, "回避! +" + pts, "", "AVOID");
+    } else {
+      removeTarget(t, "expired");
+      S.combo = 0; S.counts.MISS++;
+      floatText(t.x, t.y, "MISS", "見逃し", "MISS");
+      vibrate(40);
+      if (S.mode === "survival") damage();
+    }
+    updateHud();
+  }
+
+  function damage() {
+    if (S.mode !== "survival") return;
+    S.lives--;
+    if (S.lives <= 0) { endGame(); }
+  }
+
+  function updateHud() {
+    scoreEl.textContent = S.score.toLocaleString();
+    comboEl.textContent = S.combo;
+    if (S.mode === "score") {
+      var remain = Math.max(0, S.duration - elapsedMs());
+      subEl.textContent = (remain / 1000).toFixed(1) + "s";
+      livesEl.textContent = "";
+    } else {
+      subEl.textContent = (elapsedMs() / 1000).toFixed(0) + "s 経過";
+      livesEl.textContent = "❤️".repeat(Math.max(0, S.lives)) + "🖤".repeat(Math.max(0, 3 - S.lives));
+    }
+    var toFever = inFever() ? 100 : (S.combo % 15) / 15 * 100;
+    feverBar.style.width = toFever + "%";
+    if (!inFever()) document.body.classList.remove("fever");
+  }
+
+  function loop() {
+    if (!S || !S.running) return;
+    if (!S.paused) {
+      var e = elapsedMs();
+      if (S.mode === "score" && e >= S.duration) { endGame(); return; }
+      if (e - S.lastSpawn >= spawnIntervalMs(e / 1000) || (S.lastSpawn === 0 && e > 350)) {
+        spawnTarget(); S.lastSpawn = e;
+      }
+      var tNow = now();
+      for (var i = S.targets.length - 1; i >= 0; i--) {
+        var t = S.targets[i];
+        if (t.done) { S.targets.splice(i, 1); continue; }
+        var p = (tNow - t.bornAt) / t.travel;           /* 0→1 でリングが本体に一致 */
+        var d = t.size * (2.4 - 1.55 * Math.min(p, 1.12));
+        t.ring.style.width = d + "px"; t.ring.style.height = d + "px";
+        t.ring.style.opacity = p > 1 ? String(Math.max(0, 1 - (p - 1) * 5)) : "1";
+        if (tNow - t.perfectAt > 180) { expireTarget(t); S.targets.splice(i, 1); }
+      }
+      if (inFever() === false) document.body.classList.remove("fever");
+      else document.body.classList.add("fever");
+      updateHud();
+    }
+    S.raf = requestAnimationFrame(loop);
+  }
+
+  function startGame(mode) {
+    cleanupField();
+    S = newState(mode);
+    document.getElementById("startScreen").classList.add("hidden");
+    document.getElementById("resultScreen").classList.add("hidden");
+    document.getElementById("pauseScreen").classList.add("hidden");
+    pauseBtn.style.display = "block";
+    showBig("3"); beep(440, 0.1, "sine", 0.1);
+    setTimeout(function () { if (S && S.running) showBig("GO!"); }, 450);
+    updateHud();
+    S.raf = requestAnimationFrame(loop);
+  }
+
+  function cleanupField() {
+    if (S) { cancelAnimationFrame(S.raf); S.running = false; }
+    var olds = field.querySelectorAll(".target,.float-text");
+    for (var i = 0; i < olds.length; i++) olds[i].remove();
+    document.body.classList.remove("fever");
+  }
+
+  function endGame() {
+    if (!S) return;
+    S.running = false;
+    cancelAnimationFrame(S.raf);
+    var finalState = S;
+    cleanupField(); S = finalState; /* 結果表示用に残す */
+    pauseBtn.style.display = "none";
+    var total = S.counts.PERFECT + S.counts.GREAT + S.counts.GOOD + S.counts.MISS;
+    var hit = S.counts.PERFECT + S.counts.GREAT + S.counts.GOOD;
+    var acc = total ? Math.round(hit / total * 1000) / 10 : 0;
+    var avg = S.errors.length ? Math.round(S.errors.reduce(function (a, b) { return a + b; }, 0) / S.errors.length) : null;
+    document.getElementById("resultMode").textContent =
+      (S.mode === "score" ? "⏱ スコアアタック" : "❤️ サバイバル") + " ― RESULT";
+    document.getElementById("rank").textContent = rankFor(S.score, acc, S.mode);
+    document.getElementById("finalScore").textContent = S.score.toLocaleString() + " 点";
+    document.getElementById("stCombo").textContent = S.maxCombo;
+    document.getElementById("stAcc").textContent = acc + "%";
+    document.getElementById("stAvg").textContent = avg === null ? "--" : (avg > 0 ? "+" : "") + avg + " ms";
+    document.getElementById("stCounts").textContent =
+      S.counts.PERFECT + " / " + S.counts.GREAT + " / " + S.counts.GOOD + " / " + S.counts.MISS;
+    drawTiming(S.errors);
+    saveBest(S.mode, S.score);
+    document.getElementById("resultScreen").classList.remove("hidden");
+    beep(523, 0.15, "triangle", 0.12);
+    setTimeout(function () { beep(659, 0.15, "triangle", 0.12); }, 130);
+    setTimeout(function () { beep(784, 0.3, "triangle", 0.12); }, 260);
+  }
+
+  function drawTiming(errors) {
+    var cv = document.getElementById("timingCanvas");
+    var ctx = cv.getContext("2d");
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = "#39406e"; ctx.beginPath();
+    ctx.moveTo(cv.width / 2, 4); ctx.lineTo(cv.width / 2, cv.height - 4); ctx.stroke();
+    var buckets = new Array(15).fill(0);
+    errors.forEach(function (e) {
+      var idx = Math.floor((Math.max(-210, Math.min(209, e)) + 210) / 28);
+      buckets[idx]++;
+    });
+    var max = Math.max(1, Math.max.apply(null, buckets));
+    ctx.fillStyle = "#39d5f0";
+    buckets.forEach(function (v, i) {
+      var h = v / max * (cv.height - 16);
+      if (h > 0) ctx.fillRect(6 + i * 19.2, cv.height - 6 - h, 13, h);
+    });
+  }
+
+  function bestKey(mode) { return "justtap_best_" + mode; }
+  function saveBest(mode, score) {
+    try {
+      var prev = Number(localStorage.getItem(bestKey(mode)) || 0);
+      if (score > prev) localStorage.setItem(bestKey(mode), String(score));
+    } catch (e) {}
+    showBest();
+  }
+  function showBest() {
+    try {
+      var a = Number(localStorage.getItem(bestKey("score")) || 0);
+      var b = Number(localStorage.getItem(bestKey("survival")) || 0);
+      var parts = [];
+      if (a) parts.push("スコアアタック自己ベスト: " + a.toLocaleString());
+      if (b) parts.push("サバイバル自己ベスト: " + b.toLocaleString());
+      document.getElementById("bestLine").textContent = parts.join("　/　");
+    } catch (e) {}
+  }
+
+  /* ===== 画面遷移 ===== */
+  var lastMode = "score";
+  document.getElementById("btnScore").addEventListener("click", function () { lastMode = "score"; startGame("score"); });
+  document.getElementById("btnSurvival").addEventListener("click", function () { lastMode = "survival"; startGame("survival"); });
+  document.getElementById("btnRetry").addEventListener("click", function () { startGame(lastMode); });
+  document.getElementById("btnHome").addEventListener("click", function () {
+    cleanupField(); S = null;
+    document.getElementById("resultScreen").classList.add("hidden");
+    document.getElementById("startScreen").classList.remove("hidden");
+    scoreEl.textContent = "0"; comboEl.textContent = "0"; subEl.textContent = "--"; livesEl.textContent = "";
+    showBest();
+  });
+  pauseBtn.addEventListener("click", function () {
+    if (!S || !S.running || S.paused) return;
+    S.paused = true; S.pauseStart = now();
+    document.getElementById("pauseScreen").classList.remove("hidden");
+  });
+  document.getElementById("btnResume").addEventListener("click", function () {
+    if (!S) return;
+    var delta = now() - S.pauseStart;
+    S.pausedTotal += delta;
+    /* ターゲット側の時刻もずらして、再開で一斉にズレないようにする */
+    S.targets.forEach(function (t) { t.bornAt += delta; t.perfectAt += delta; });
+    if (S.feverUntil > 0) S.feverUntil += delta;
+    S.paused = false;
+    document.getElementById("pauseScreen").classList.add("hidden");
+  });
+  document.getElementById("btnQuit").addEventListener("click", function () {
+    document.getElementById("pauseScreen").classList.add("hidden");
+    document.getElementById("btnHome").click();
+  });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
+  showBest();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TOKEN BURNER '79 — 使い切れ！残り79%</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+    background:#14101f; color:#f2eefc; overflow:hidden;
+    user-select:none; -webkit-user-select:none; touch-action:manipulation;
+  }
+  #app { display:flex; flex-direction:column; height:100dvh; max-width:520px; margin:0 auto; }
+
+  header { padding:10px 14px 6px; }
+  h1 { font-size:20px; letter-spacing:.04em; }
+  h1 .flame { filter:drop-shadow(0 0 6px #ff7a18); }
+  .sub { font-size:11px; color:#a99fd0; margin-top:2px; }
+
+  #hud { padding:4px 14px 8px; }
+  #usageRow { display:flex; align-items:baseline; gap:8px; }
+  #usagePct { font-size:34px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1; }
+  #usageLabel { font-size:12px; color:#a99fd0; }
+  #barWrap { height:14px; background:#2a2342; border-radius:7px; overflow:hidden; margin-top:6px; }
+  #bar { height:100%; width:21%; border-radius:7px;
+         background:linear-gradient(90deg,#ffb347,#ff7a18,#ff3d68);
+         transition:width .18s ease-out; }
+  #meta { display:flex; justify-content:space-between; margin-top:7px; font-size:13px;
+          font-variant-numeric:tabular-nums; }
+  #meta b { font-size:16px; }
+  #combo.hot { color:#ffd23f; }
+
+  #field {
+    position:relative; flex:1; margin:2px 10px 8px; border-radius:16px;
+    background:
+      radial-gradient(ellipse at 50% 110%, rgba(255,122,24,.20), transparent 60%),
+      #1d1830;
+    border:1px solid #352c55; overflow:hidden; touch-action:none;
+  }
+  #fieldHint {
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    text-align:center; color:#6f639f; font-size:13px; line-height:1.9; padding:20px; pointer-events:none;
+  }
+  .target {
+    position:absolute; width:74px; height:74px; margin:-37px 0 0 -37px; border-radius:50%;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    cursor:pointer; animation:pop .16s ease-out; z-index:2;
+    border:2px solid rgba(255,255,255,.25);
+  }
+  .target .ico { font-size:28px; line-height:1; }
+  .target .val { font-size:11px; font-weight:700; margin-top:2px; }
+  .target.text  { background:#3b5bdb; }
+  .target.image { background:#7048e8; }
+  .target.agent { background:#0ca678; }
+  .target.video { background:linear-gradient(135deg,#ffd23f,#ff7a18); color:#3a2200;
+                  box-shadow:0 0 18px rgba(255,180,40,.75); }
+  .target.trap  { background:#c2255c; animation:pop .16s ease-out, shake .5s infinite; }
+  @keyframes pop { from { transform:scale(.4); opacity:0; } to { transform:scale(1); opacity:1; } }
+  @keyframes shake { 0%,100%{ transform:rotate(-3deg);} 50%{ transform:rotate(3deg);} }
+  .target.dying { transition:transform .12s, opacity .12s; transform:scale(1.5); opacity:0; pointer-events:none; }
+  .floatTxt {
+    position:absolute; z-index:3; font-weight:800; font-size:17px; pointer-events:none;
+    transform:translate(-50%,-50%); animation:floatUp .8s ease-out forwards;
+    text-shadow:0 2px 6px rgba(0,0,0,.6); white-space:nowrap;
+  }
+  @keyframes floatUp { from { opacity:1; margin-top:0; } to { opacity:0; margin-top:-46px; } }
+
+  #ticker {
+    margin:0 10px 8px; min-height:34px; padding:7px 12px; border-radius:10px;
+    background:#1d1830; border:1px solid #352c55; font-size:12.5px; color:#cfc6f5;
+    display:flex; align-items:center;
+  }
+  footer { padding:0 14px 14px; display:flex; gap:10px; }
+  button {
+    flex:1; padding:14px; font-size:16px; font-weight:800; border:none; border-radius:12px;
+    background:linear-gradient(90deg,#ff7a18,#ff3d68); color:#fff; cursor:pointer;
+  }
+  button.sub2 { flex:0 0 108px; background:#2a2342; color:#cfc6f5; font-size:13px; }
+  button:active { transform:scale(.97); }
+
+  #overlay {
+    position:fixed; inset:0; background:rgba(10,8,20,.88); z-index:10;
+    display:none; align-items:center; justify-content:center; padding:24px;
+  }
+  #overlay.show { display:flex; }
+  #card {
+    background:#221b3d; border:1px solid #473a75; border-radius:18px; padding:26px 22px;
+    max-width:420px; width:100%; text-align:center;
+  }
+  #card h2 { font-size:22px; margin-bottom:6px; }
+  #rank { font-size:30px; font-weight:900; margin:10px 0 4px;
+          background:linear-gradient(90deg,#ffd23f,#ff7a18); -webkit-background-clip:text;
+          background-clip:text; color:transparent; }
+  #stats { font-size:13.5px; line-height:2; color:#cfc6f5; margin:8px 0 16px;
+           font-variant-numeric:tabular-nums; }
+  #card button { width:100%; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span class="flame">🔥</span> TOKEN BURNER '79</h1>
+    <div class="sub">週間枠は現在21%。リセット（明日23:23）までに100%使い切れ！……という大義名分のもと、ただ無駄遣いするゲーム。</div>
+  </header>
+
+  <div id="hud">
+    <div id="usageRow">
+      <div id="usagePct">21.0%</div>
+      <div id="usageLabel">使用率 ／ 目標 100%</div>
+    </div>
+    <div id="barWrap"><div id="bar"></div></div>
+    <div id="meta">
+      <div>⏱ 残り <b id="time">60.0</b> 秒</div>
+      <div id="combo">コンボ <b id="comboN">0</b> <span id="mult"></span></div>
+      <div>最高 <b id="best">—</b></div>
+    </div>
+  </div>
+
+  <div id="field">
+    <div id="fieldHint">▶ スタートを押したら、出てくるやつをタップして燃やす<br>
+      🎬動画は大物（+3.0%）／ ⚡「効率化」は踏むな（−2.0%）<br>
+      見逃しはノーペナルティ。寝ながら片手でどうぞ</div>
+  </div>
+
+  <div id="ticker">📜 まだ何も燃やしていない。もったいない……</div>
+
+  <footer>
+    <button id="startBtn">▶ スタート</button>
+    <button id="soundBtn" class="sub2">🔊 音 ON</button>
+  </footer>
+</div>
+
+<div id="overlay">
+  <div id="card">
+    <h2>⏰ リセットの時間です</h2>
+    <div id="finalPct" style="font-size:15px;color:#a99fd0;"></div>
+    <div id="rank"></div>
+    <div id="stats"></div>
+    <button id="retryBtn">🔥 もう一回燃やす</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============ ゲーム定義（検証可能な純粋データ） ============ */
+const GAME = {
+  startUsage: 21.0,
+  goalUsage: 100.0,
+  durationSec: 60,
+  spawnIntervalMs: 700,
+  targetLifeMs: 1500,
+  types: [
+    // weight は出現率の重み（合計100）。trap のみマイナス。
+    { key:"text",  label:"テキスト生成",   icon:"💬", value: 0.5, weight:46, msg:"文章を無駄に長く生成した" },
+    { key:"image", label:"画像生成",       icon:"🖼️", value: 0.8, weight:24, msg:"使い道のない画像を生成した" },
+    { key:"agent", label:"サブエージェント", icon:"🤖", value: 1.5, weight:15, msg:"サブエージェントが裏で何かしてる" },
+    { key:"video", label:"動画生成10秒",   icon:"🎬", value: 3.0, weight: 8, msg:"10秒動画！ 実測いちばん重いやつ" },
+    { key:"trap",  label:"効率化",         icon:"⚡", value:-2.0, weight: 7, msg:"効率化してしまった！ 燃費が良くなった" },
+  ],
+};
+function pickType(roll) { // roll: 0 <= roll < 100
+  let acc = 0;
+  for (const t of GAME.types) { acc += t.weight; if (roll < acc) return t; }
+  return GAME.types[0];
+}
+function multiplierFor(combo) { return Math.min(1 + Math.floor(combo / 15) * 0.5, 3); }
+function rankFor(pct) {
+  if (pct >= 100) return "🏆 使い切った！伝説の無駄遣い";
+  if (pct >= 85)  return "🔥 ほぼ燃え尽きた";
+  if (pct >= 65)  return "🕯️ 結構燃やした";
+  if (pct >= 45)  return "🌱 まだ余ってる";
+  return "❄️ 全然余ってる（通常運転）";
+}
+
+/* ============ 状態 ============ */
+let S = null;
+function newState() {
+  return { usage: GAME.startUsage, combo: 0, maxCombo: 0, taps: 0,
+           videos: 0, traps: 0, startedAt: 0, timerId: null, spawnId: null, over: false };
+}
+
+/* ============ DOM ============ */
+const $ = id => document.getElementById(id);
+const field = $("field"), ticker = $("ticker");
+let soundOn = true, actx = null;
+function beep(freq, dur) {
+  if (!soundOn) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = freq; o.type = "sine";
+    g.gain.setValueAtTime(0.12, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) { /* 音が出ない環境では黙る */ }
+}
+/* localStorage が例外を投げる環境でも落ちない保存ラッパー（FLASH GRIDの修正と同内容） */
+const memStore = {};
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return (k in memStore) ? memStore[k] : null; } },
+  set(k, v) { memStore[k] = String(v); try { localStorage.setItem(k, v); } catch (e) {} },
+};
+function renderBest() {
+  const b = store.get("tokenBurnerBest");
+  $("best").textContent = b ? Number(b).toFixed(1) + "%" : "—";
+}
+function render() {
+  $("usagePct").textContent = S.usage.toFixed(1) + "%";
+  $("bar").style.width = Math.min(S.usage, 100) + "%";
+  $("comboN").textContent = S.combo;
+  const m = multiplierFor(S.combo);
+  $("mult").textContent = m > 1 ? "×" + m.toFixed(1) : "";
+  $("combo").classList.toggle("hot", S.combo >= 15);
+}
+function floatText(x, y, txt, color) {
+  const el = document.createElement("div");
+  el.className = "floatTxt"; el.textContent = txt; el.style.color = color;
+  el.style.left = x + "px"; el.style.top = y + "px";
+  field.appendChild(el); setTimeout(() => el.remove(), 850);
+}
+function log(msg) { ticker.textContent = "📜 " + msg; }
+
+/* ============ ターゲット ============ */
+function spawn() {
+  if (!S || S.over) return;
+  const t = pickType(Math.random() * 100);
+  const el = document.createElement("div");
+  el.className = "target " + t.key;
+  el.innerHTML = '<div class="ico">' + t.icon + '</div><div class="val">' +
+                 t.label + "<br>" + (t.value > 0 ? "+" : "") + t.value.toFixed(1) + "%</div>";
+  const W = field.clientWidth, H = field.clientHeight;
+  const x = 44 + Math.random() * Math.max(W - 88, 10);
+  const y = 44 + Math.random() * Math.max(H - 88, 10);
+  el.style.left = x + "px"; el.style.top = y + "px";
+  let dead = false;
+  const expire = setTimeout(() => { if (!dead) { dead = true; el.remove(); } }, GAME.targetLifeMs);
+  el.addEventListener("pointerdown", ev => {
+    ev.preventDefault();
+    if (dead || !S || S.over) return;
+    dead = true; clearTimeout(expire);
+    el.classList.add("dying"); setTimeout(() => el.remove(), 130);
+    hit(t, x, y);
+  });
+  field.appendChild(el);
+}
+function hit(t, x, y) {
+  S.taps++;
+  if (t.key === "trap") {
+    S.traps++; S.combo = 0;
+    S.usage = Math.max(0, S.usage + t.value);
+    floatText(x, y, "−2.0%", "#ff6b9d"); beep(140, 0.25);
+    log(t.msg);
+  } else {
+    S.combo++; S.maxCombo = Math.max(S.maxCombo, S.combo);
+    if (t.key === "video") S.videos++;
+    const gain = t.value * multiplierFor(S.combo);
+    S.usage += gain;
+    floatText(x, y, "+" + gain.toFixed(1) + "%", t.key === "video" ? "#ffd23f" : "#ffb347");
+    beep(t.key === "video" ? 880 : 440 + Math.min(S.combo, 20) * 15, 0.09);
+    log(t.msg + "（+" + gain.toFixed(1) + "%）");
+    if (S.usage >= GAME.goalUsage) { S.usage = GAME.goalUsage; render(); endGame(); return; }
+  }
+  render();
+}
+
+/* ============ 進行 ============ */
+function startGame() {
+  if (S && !S.over) return;
+  S = newState(); S.startedAt = Date.now();
+  field.querySelectorAll(".target,.floatTxt").forEach(e => e.remove());
+  $("fieldHint").style.display = "none";
+  $("overlay").classList.remove("show");
+  $("startBtn").textContent = "🔥 燃やし中…";
+  log("リセットまで60秒。燃やせ燃やせ。");
+  render();
+  S.spawnId = setInterval(spawn, GAME.spawnIntervalMs); spawn();
+  S.timerId = setInterval(() => {
+    const left = GAME.durationSec - (Date.now() - S.startedAt) / 1000;
+    $("time").textContent = Math.max(left, 0).toFixed(1);
+    if (left <= 0) endGame();
+  }, 100);
+}
+function endGame() {
+  if (!S || S.over) return;
+  S.over = true;
+  clearInterval(S.timerId); clearInterval(S.spawnId);
+  $("time").textContent = "0.0";
+  $("startBtn").textContent = "▶ スタート";
+  const prev = Number(store.get("tokenBurnerBest") || 0);
+  if (S.usage > prev) store.set("tokenBurnerBest", S.usage.toFixed(1));
+  renderBest();
+  $("finalPct").textContent = "最終使用率 " + S.usage.toFixed(1) + "%（開始 21.0%）";
+  $("rank").textContent = rankFor(S.usage);
+  $("stats").innerHTML =
+    "タップ " + S.taps + " 回 ／ 最大コンボ " + S.maxCombo + "<br>" +
+    "🎬 動画 " + S.videos + " 本 ／ ⚡ 効率化事故 " + S.traps + " 回";
+  $("overlay").classList.add("show");
+  beep(S.usage >= 100 ? 1046 : 330, 0.3);
+}
+$("startBtn").addEventListener("click", startGame);
+$("retryBtn").addEventListener("click", () => { S = null; startGame(); });
+$("soundBtn").addEventListener("click", () => {
+  soundOn = !soundOn;
+  $("soundBtn").textContent = soundOn ? "🔊 音 ON" : "🔇 音 OFF";
+});
+renderBest();
+S = newState(); render();
+</script>
+</body>
+</html>
