@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>回転算数 SPIN MATH — 小学生でもできる（はず）</title>
+<style>
+  :root{color-scheme:light dark;--bg:#f4f1e8;--panel:#fffdf4;--ink:#23201a;--muted:#77705f;--line:#e0dac8;--accent:#d97706;--good:#059669;--bad:#dc2626}
+  @media (prefers-color-scheme:dark){:root{--bg:#171512;--panel:#211e19;--ink:#f0ead8;--muted:#a39a86;--line:#3a352b;--accent:#fbbf24;--good:#34d399;--bad:#f87171}}
+  *{box-sizing:border-box}
+  html,body{overflow-x:hidden}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;line-height:1.55}
+  .wrap{max-width:640px;margin:0 auto;padding:20px 14px 44px}
+  h1{font-size:26px;margin:0 0 2px}
+  h1 .en{display:block;font-size:11px;letter-spacing:.22em;color:var(--muted);font-weight:700}
+  .lead{color:var(--muted);font-size:13px;margin:0 0 16px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 14px;text-align:center}
+  .hud{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--muted);font-weight:700;margin-bottom:6px}
+  .hud b{color:var(--ink);font-size:16px}
+  .bar{height:8px;background:var(--line);border-radius:999px;overflow:hidden;margin-bottom:14px}
+  .bar i{display:block;height:100%;background:var(--accent);width:100%;transition:width .1s linear}
+  .expr{min-height:96px;display:flex;align-items:center;justify-content:center;gap:.08em;font-size:clamp(44px,13vw,76px);font-weight:800;font-family:"Hiragino Maru Gothic ProN","Arial Rounded MT Bold",sans-serif;letter-spacing:.02em;user-select:none;-webkit-user-select:none}
+  .expr .ch{display:inline-block;transform-origin:50% 55%;will-change:transform}
+  @keyframes spinR{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+  @keyframes spinL{from{transform:rotate(0deg)}to{transform:rotate(-360deg)}}
+  .msg{min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:18px;margin:6px 0}
+  .msg .sub{font-size:13px;color:var(--muted);font-weight:600}
+  .msg.good{color:var(--good)}
+  .msg.bad{color:var(--bad)}
+  form{display:flex;gap:8px;justify-content:center}
+  input[type=text]{width:180px;max-width:55vw;font-size:28px;font-weight:800;text-align:center;padding:8px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+  input[type=text]:disabled{opacity:.45}
+  button{font:inherit;font-weight:800;min-height:48px;padding:8px 20px;border:0;border-radius:12px;background:var(--accent);color:#1c1405;cursor:pointer}
+  button:disabled{opacity:.45;cursor:default}
+  button:active{opacity:.8}
+  .result{font-size:16px}
+  .result .big{font-size:44px;font-weight:800;line-height:1.15}
+  .best{margin-top:12px;font-size:12px;color:var(--muted);text-align:center}
+  .back{display:inline-block;margin-top:16px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><span class="en">SPIN MATH</span>回転算数</h1>
+  <p class="lead">小学生でもできる簡単な四則演算。ただし文字が全部、勝手な速度と方向で高速回転する。6と9、＋と×が見分けられないのは仕様です。60秒で何問解ける？ 間違えると煽られて時間を失う。</p>
+
+  <div class="panel">
+    <div class="hud">
+      <span>残り <b id="timeLeft">60</b> 秒</span>
+      <span>正解 <b id="score">0</b> 問</span>
+      <span>正答率 <b id="accuracy">—</b></span>
+    </div>
+    <div class="bar"><i id="timeBar"></i></div>
+
+    <div id="stage">
+      <div class="expr" id="expr"><span class="ch">？</span></div>
+      <div class="msg" id="msg">準備できたらスタート</div>
+      <form id="answerForm">
+        <input type="text" id="answer" inputmode="numeric" autocomplete="off" placeholder="答え" disabled>
+        <button type="submit" id="submitBtn" disabled>答える</button>
+      </form>
+      <div style="margin-top:14px"><button type="button" id="startBtn">スタート（60秒）</button></div>
+    </div>
+
+    <div id="result" class="result" style="display:none"></div>
+  </div>
+  <div class="best" id="bestLine"></div>
+  <a class="back" href="../index.html">← クソゲー置き場に戻る</a>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var DURATION = 60000;
+  var TAUNT_MS = 2300;
+  var CORRECT_MS = 380;
+
+  var memStore = {};
+  var store = {
+    get: function(k){ try { return localStorage.getItem(k); } catch(e){ return (k in memStore) ? memStore[k] : null; } },
+    set: function(k,v){ memStore[k]=String(v); try { localStorage.setItem(k,v); } catch(e){} }
+  };
+
+  var TAUNTS = [
+    "小学生でもできるって言ったよね？",
+    "今の、6と9のせいにしていいよ。でも不正解は不正解。",
+    "九九、忘れちゃった？",
+    "電卓が泣いてるよ。",
+    "回ってるのは文字だけじゃない。頭も回ってない？",
+    "＋と×、見分けられなかった？ それがこのゲームです。",
+    "算数の教科書、開き直す？",
+    "惜しい！ ……かどうかも分からないけど惜しい！",
+    "その答え、どこから来たの？",
+    "小学校の先生が見たら泣くやつ。",
+    "大丈夫、回転してなければ解けてた。たぶん。",
+    "脳みそ、目を回してるね。",
+    "次は文字じゃなくて自分が回ってみる？",
+    "間違えた分だけ、煽られる時間が増える仕様です。",
+    "答えは回転してないよ。答えだけは。",
+    "今の計算、指使った？ 指回ってた？",
+    "6は9じゃないし、9は6じゃない。当たり前だけどね。",
+    "焦ってる？ 焦ってるね？ その調子で間違えて。",
+    "正解率は下がったけど、煽られ率は100%だよ。",
+    "もしかして： 計算じゃなくて占いで答えた？"
+  ];
+
+  function ri(min,max){ return min + Math.floor(Math.random()*(max-min+1)); }
+  function pick(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+
+  function genQuestion(){
+    var op = pick(["+","-","×","÷"]);
+    var a,b,ans;
+    if(op === "+"){ a = ri(3,69); b = ri(3,69); ans = a+b; }
+    else if(op === "-"){ a = ri(6,99); b = ri(2,a-1); ans = a-b; }
+    else if(op === "×"){ a = ri(2,9); b = ri(2,9); ans = a*b; }
+    else { b = ri(2,9); ans = ri(2,9); a = b*ans; }
+    return { text: a + op + b + "=", answer: ans, a:a, b:b, op:op };
+  }
+
+  var els = {};
+  ["timeLeft","score","accuracy","timeBar","expr","msg","answerForm","answer","submitBtn","startBtn","stage","result","bestLine"].forEach(function(id){
+    els[id] = document.getElementById(id);
+  });
+
+  var state = {
+    playing:false, locked:false, correct:0, attempts:0,
+    current:null, endAt:0, timerId:null, pendingId:null, lastTaunt:-1
+  };
+
+  function renderExpr(text){
+    var html = "";
+    for(var i=0;i<text.length;i++){
+      var dur = (0.32 + Math.random()*0.85).toFixed(2);
+      var dir = Math.random() < 0.5 ? "spinR" : "spinL";
+      var delay = (-Math.random()*dur).toFixed(2);
+      html += '<span class="ch" style="animation:'+dir+' '+dur+'s linear '+delay+'s infinite">'+text[i]+'</span>';
+    }
+    els.expr.innerHTML = html;
+  }
+
+  function renderHud(){
+    var remain = state.playing ? Math.max(0, state.endAt - Date.now()) : DURATION;
+    els.timeLeft.textContent = String(Math.ceil(remain/1000));
+    els.timeBar.style.width = (remain/DURATION*100) + "%";
+    els.score.textContent = String(state.correct);
+    els.accuracy.textContent = state.attempts ? Math.round(state.correct/state.attempts*100)+"%" : "—";
+  }
+
+  function setMsg(text, sub, cls){
+    els.msg.className = "msg" + (cls ? " "+cls : "");
+    els.msg.innerHTML = text + (sub ? '<span class="sub">'+sub+'</span>' : "");
+  }
+
+  function nextQuestion(){
+    if(!state.playing) return;
+    state.locked = false;
+    state.current = genQuestion();
+    renderExpr(state.current.text);
+    setMsg("", "", "");
+    els.answer.value = "";
+    els.answer.disabled = false;
+    els.submitBtn.disabled = false;
+    try { els.answer.focus(); } catch(e){}
+    renderHud();
+  }
+
+  function scheduleNext(ms){
+    if(state.pendingId) clearTimeout(state.pendingId);
+    state.pendingId = setTimeout(function(){
+      state.pendingId = null;
+      if(!state.playing) return;
+      if(Date.now() >= state.endAt){ finish(); return; }
+      nextQuestion();
+    }, ms);
+  }
+
+  function submit(){
+    if(!state.playing || state.locked || !state.current) return;
+    var raw = String(els.answer.value).trim();
+    if(raw === "") return;
+    var val = Number(raw);
+    state.attempts++;
+    state.locked = true;
+    els.answer.disabled = true;
+    els.submitBtn.disabled = true;
+    if(val === state.current.answer){
+      state.correct++;
+      setMsg("○ 正解！", "", "good");
+      renderHud();
+      scheduleNext(CORRECT_MS);
+    } else {
+      var idx;
+      do { idx = Math.floor(Math.random()*TAUNTS.length); } while(idx === state.lastTaunt);
+      state.lastTaunt = idx;
+      setMsg("× " + TAUNTS[idx], "正解は " + state.current.answer + " でした（煽り中…時間は進んでる）", "bad");
+      renderHud();
+      scheduleNext(TAUNT_MS);
+    }
+  }
+
+  function rankComment(correct, acc){
+    if(correct >= 25) return "回転に勝った人間。目がプロ。";
+    if(correct >= 18) return "かなり強い。6と9にほぼ勝ってる。";
+    if(correct >= 12) return "普通にすごい。小学生に勝てる。";
+    if(correct >= 7)  return "文字の回転にだいぶやられてる。";
+    if(correct >= 3)  return "小学生でもできる、はずだった。";
+    return "煽られてる時間の方が長かったね。";
+  }
+
+  function showBest(){
+    var best = store.get("spinmath_best");
+    els.bestLine.textContent = best ? ("自己ベスト: " + best + " 問正解") : "";
+  }
+
+  function finish(){
+    if(!state.playing) return;
+    state.playing = false;
+    state.locked = true;
+    if(state.timerId){ clearInterval(state.timerId); state.timerId = null; }
+    if(state.pendingId){ clearTimeout(state.pendingId); state.pendingId = null; }
+    var acc = state.attempts ? Math.round(state.correct/state.attempts*100) : 0;
+    var prevBest = Number(store.get("spinmath_best") || 0);
+    if(state.correct > prevBest) store.set("spinmath_best", state.correct);
+    els.stage.style.display = "none";
+    els.result.style.display = "block";
+    els.result.innerHTML =
+      '<div class="big">' + state.correct + ' 問正解</div>' +
+      '<div>回答 ' + state.attempts + ' 問 ／ 正答率 ' + acc + '%</div>' +
+      '<div style="margin:8px 0 16px;color:var(--muted)">' + rankComment(state.correct, acc) + '</div>' +
+      '<button type="button" id="retryBtn">もう1回（60秒）</button>';
+    var retry = document.getElementById("retryBtn");
+    if(retry) retry.addEventListener("click", start);
+    els.timeLeft.textContent = "0";
+    els.timeBar.style.width = "0%";
+    renderHudFinal(acc);
+    showBest();
+  }
+  function renderHudFinal(acc){
+    els.score.textContent = String(state.correct);
+    els.accuracy.textContent = state.attempts ? acc+"%" : "—";
+  }
+
+  function start(){
+    state.playing = true;
+    state.locked = false;
+    state.correct = 0;
+    state.attempts = 0;
+    state.endAt = Date.now() + DURATION;
+    els.result.style.display = "none";
+    els.stage.style.display = "block";
+    els.startBtn.style.display = "none";
+    if(state.timerId) clearInterval(state.timerId);
+    state.timerId = setInterval(function(){
+      if(!state.playing) return;
+      if(Date.now() >= state.endAt){ finish(); return; }
+      renderHud();
+    }, 100);
+    nextQuestion();
+  }
+
+  els.startBtn.addEventListener("click", start);
+  els.answerForm.addEventListener("submit", function(ev){
+    if(ev && ev.preventDefault) ev.preventDefault();
+    submit();
+  });
+
+  renderHud();
+  showBest();
+
+  // 動作検証用（コンソールから状態が見えるだけのクソ仕様）
+  window.__spinMath = { state: state, start: start, submit: submit, genQuestion: genQuestion, TAUNTS: TAUNTS };
+})();
+</script>
+</body>
+</html>
