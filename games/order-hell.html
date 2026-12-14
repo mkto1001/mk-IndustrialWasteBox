@@ -1,0 +1,881 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>ORDER HELL</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #0b0b10;
+    color: #eceaf2;
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    min-height: 100dvh;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow-x: clip;
+  }
+  .wrap { max-width: 540px; margin: 0 auto; padding: 20px 16px 32px; }
+  h1 {
+    margin: 6px 0 2px;
+    font-size: 2rem;
+    letter-spacing: .12em;
+    font-weight: 900;
+    text-align: center;
+  }
+  h1 .hell { color: #ff3b4e; }
+  .sub { text-align: center; color: #9a97a8; font-size: .85rem; margin: 0 0 20px; }
+  .hidden { display: none !important; }
+
+  /* ===== 難易度選択 ===== */
+  .diff-list { display: flex; flex-direction: column; gap: 10px; }
+  .diff-card {
+    display: flex; align-items: center; gap: 12px;
+    width: 100%; text-align: left;
+    background: #15151d;
+    border: 1px solid #262633;
+    border-radius: 14px;
+    padding: 13px 15px;
+    color: inherit; cursor: pointer;
+    font-family: inherit;
+    min-height: 64px;
+  }
+  .diff-card:active { transform: scale(.985); }
+  .diff-card.special {
+    background: #000;
+    border: 2px solid #fff;
+    box-shadow: 0 0 18px rgba(255,255,255,.18);
+  }
+  .diff-dot { flex: 0 0 auto; width: 14px; height: 14px; border-radius: 50%; }
+  .diff-main { flex: 1 1 auto; min-width: 0; }
+  .diff-name { font-weight: 900; letter-spacing: .08em; font-size: 1.05rem; }
+  .diff-desc { color: #a5a2b3; font-size: .8rem; margin-top: 2px; line-height: 1.45; }
+  .diff-best { flex: 0 0 auto; text-align: right; font-size: .72rem; color: #8b8899; line-height: 1.5; }
+  .diff-best b { display: block; font-size: .95rem; color: #ffd75e; font-variant-numeric: tabular-nums; }
+  .diff-card.locked { opacity: .62; cursor: default; }
+  .diff-card.locked:active { transform: none; }
+  .lock-note { display: block; color: #8b8899; font-size: .75rem; margin-top: 3px; }
+  .clear-mark { color: #37d67a; font-size: .95em; }
+  /* HELLカード: 赤黒 */
+  .diff-card.hell-card {
+    background: linear-gradient(135deg, #20050a 0%, #12040a 55%, #2b060d 100%);
+    border: 1px solid #8f1220;
+    box-shadow: inset 0 0 18px rgba(224,30,47,.18);
+  }
+  .diff-card.hell-card .diff-desc { color: #c98a92; }
+  /* 祝福バナー（？？？制覇後） */
+  .blessing {
+    background: linear-gradient(135deg, #2a2103, #171204);
+    border: 1px solid #8a6d1f;
+    color: #ffe9a8;
+    border-radius: 14px;
+    padding: 14px 16px;
+    text-align: center;
+    font-weight: 700;
+    font-size: .95rem;
+    line-height: 1.65;
+    margin-bottom: 16px;
+  }
+  .blessing .blessing-sub { display: block; font-size: .85rem; color: #ffd75e; margin-top: 4px; }
+  /* 隔離区域（NULL） */
+  .quarantine-label {
+    text-align: center; color: #6f6c7d; font-size: .72rem;
+    letter-spacing: .35em; margin-top: 14px;
+  }
+  .diff-card.null-card {
+    padding: 10px 14px; min-height: 54px;
+    background: #101014; border: 1px dashed #3d3d4d;
+  }
+  .diff-card.null-card .diff-name { font-size: .95rem; letter-spacing: .25em; }
+  .diff-card.null-card .diff-desc { font-size: .75rem; }
+
+  /* ===== ゲーム画面 ===== */
+  .hud {
+    display: flex; align-items: stretch; gap: 10px; margin-bottom: 10px;
+  }
+  .hud-box {
+    flex: 1; background: #15151d; border: 1px solid #262633; border-radius: 12px;
+    padding: 8px 10px; text-align: center;
+  }
+  .hud-label { font-size: .68rem; color: #8b8899; letter-spacing: .15em; }
+  .hud-value { font-size: 1.5rem; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  #nextNum { color: #ffd75e; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: .45; } }
+  .progress {
+    height: 8px; background: #1c1c26; border-radius: 99px; overflow: hidden; margin-bottom: 12px;
+  }
+  .progress > div {
+    height: 100%; width: 0%; border-radius: 99px;
+    background: linear-gradient(90deg, #37d67a, #ffd75e, #ff3b4e);
+    transition: width .15s ease;
+  }
+  .msg {
+    min-height: 1.6em; text-align: center; font-size: .92rem; font-weight: 700;
+    color: #ffb3ba; margin-bottom: 10px;
+  }
+  .msg.shuffle { color: #ffd75e; font-size: 1.15rem; letter-spacing: .1em; }
+
+  .board-outer { position: relative; padding: 6px; }
+  .board-drift { will-change: transform; }
+  .board-drift.drifting { animation: driftAnim 8s linear infinite; }
+  @keyframes driftAnim {
+    0% { transform: translate(10px, 0); }
+    12.5% { transform: translate(7px, 7px); }
+    25% { transform: translate(0, 10px); }
+    37.5% { transform: translate(-7px, 7px); }
+    50% { transform: translate(-10px, 0); }
+    62.5% { transform: translate(-7px, -7px); }
+    75% { transform: translate(0, -10px); }
+    87.5% { transform: translate(7px, -7px); }
+    100% { transform: translate(10px, 0); }
+  }
+  .board-flash {
+    position: absolute; inset: 0; border-radius: 18px; pointer-events: none;
+    background: #ffd75e; opacity: 0; z-index: 3;
+  }
+  .board-flash.on { animation: flashAnim .35s ease-out; }
+  @keyframes flashAnim { 0% { opacity: .55; } 100% { opacity: 0; } }
+
+  .board-sway { transform-origin: 50% 50%; }
+  .board-sway.swaying { animation: swayAnim 2.6s ease-in-out infinite alternate; }
+  @keyframes swayAnim { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+  .board-sway.spinning { animation: spinAnim 30s linear infinite; }
+  @keyframes spinAnim { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+  .board {
+    display: grid; gap: 8px;
+    transition: transform .35s ease;
+  }
+  .board.mirrored { transform: scaleX(-1); }
+  .board.dense .tile { border-radius: 8px; }
+  .board.denser .tile { border-radius: 6px; box-shadow: 0 2px 0 #0e0e14; }
+  .tile {
+    aspect-ratio: 1 / 1;
+    border: 1px solid #333344;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #23232f, #191922);
+    color: #eceaf2;
+    font-family: inherit;
+    font-weight: 900;
+    cursor: pointer;
+    padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-variant-numeric: tabular-nums;
+    box-shadow: 0 3px 0 #0e0e14;
+    overflow: hidden;
+  }
+  .tile:active { transform: translateY(2px); box-shadow: 0 1px 0 #0e0e14; }
+  .tile span { display: inline-block; transition: transform .25s ease; }
+  .board.flipped .tile span { transform: rotate(180deg); }
+  .board.blinking .tile span { animation: blinkAnim 1.1s ease-in-out infinite alternate; }
+  @keyframes blinkAnim { from { opacity: 1; } to { opacity: .12; } }
+  .board.blinking-weak .tile span { animation: blinkWeakAnim 1.7s ease-in-out infinite alternate; }
+  @keyframes blinkWeakAnim { from { opacity: 1; } to { opacity: .45; } }
+  .tile.trembling { animation: trembleAnim .18s linear infinite; }
+  @keyframes trembleAnim {
+    0% { transform: translate(0, 0) rotate(0deg); }
+    25% { transform: translate(1.5px, -1px) rotate(.8deg); }
+    50% { transform: translate(-1.5px, 1px) rotate(-.8deg); }
+    75% { transform: translate(1px, 1.5px) rotate(.5deg); }
+    100% { transform: translate(-1px, -1.5px) rotate(-.5deg); }
+  }
+  .tile.done {
+    background: #123324;
+    border-color: #1f5c3a;
+    color: #37d67a;
+    text-shadow: none;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,.6);
+    cursor: default;
+    opacity: .75;
+  }
+  .tile.done:active { transform: none; }
+  .tile.miss { animation: missAnim .3s ease; border-color: #ff3b4e; color: #ff8b96; }
+  @keyframes missAnim {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-5px); }
+    40% { transform: translateX(5px); }
+    60% { transform: translateX(-4px); }
+    80% { transform: translateX(4px); }
+  }
+  .game-foot { display: flex; justify-content: center; margin-top: 18px; }
+  .btn {
+    font-family: inherit; font-weight: 800; font-size: 1rem;
+    border-radius: 12px; border: 1px solid #333344;
+    background: #1c1c26; color: #eceaf2;
+    padding: 12px 26px; cursor: pointer; min-height: 48px;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: #ff3b4e; border-color: #ff3b4e; color: #fff; }
+  .btn.ghost { background: transparent; color: #9a97a8; }
+  /* 諦める（逃げる）: 誤クリック防止の5回連打。連打が進むほど赤く震える */
+  #quitBtn { transition: background .15s ease, color .15s ease, border-color .15s ease; }
+  #quitBtn.arming {
+    color: #fff; border-color: #ff3b4e; background: rgba(255,59,78,.18);
+    animation: quitShake .18s linear infinite;
+  }
+  #quitBtn.arming[data-count="2"] { background: rgba(255,59,78,.32); }
+  #quitBtn.arming[data-count="3"] { background: rgba(255,59,78,.48); }
+  #quitBtn.arming[data-count="4"] { background: rgba(255,59,78,.68); }
+  @keyframes quitShake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-2px) rotate(-.6deg); }
+    75% { transform: translateX(2px) rotate(.6deg); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #quitBtn.arming { animation: none; }
+  }
+
+  /* HELLプレイ中: 赤黒テーマ（数字は白で読める） */
+  #screenGame.hell-mode .hud-box { background: #1a060a; border-color: #5c0d16; }
+  #screenGame.hell-mode #nextNum { color: #ff5566; }
+  #screenGame.hell-mode .progress { background: #2a0a0e; }
+  #screenGame.hell-mode .progress > div { background: linear-gradient(90deg, #7a0e1a, #e01e2f, #ff6b4a); }
+  #screenGame.hell-mode .msg { color: #ff8b96; }
+  #screenGame.hell-mode .msg.shuffle { color: #ffd75e; }
+  #screenGame.hell-mode .board-outer {
+    background: radial-gradient(circle at 50% 50%, rgba(224,30,47,.14), transparent 72%);
+    border-radius: 18px;
+  }
+  #screenGame.hell-mode .tile {
+    background: linear-gradient(180deg, #331016, #18070b);
+    border-color: #7a1626; color: #fff; box-shadow: 0 3px 0 #000;
+  }
+  #screenGame.hell-mode .tile.done {
+    background: #20060a; border-color: #4a0d16; color: #ff8b96;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,.7);
+  }
+  #screenGame.hell-mode .btn.ghost { color: #c98a92; border-color: #5c0d16; }
+  #screenGame.hell-mode #quitBtn.arming { color: #fff; border-color: #ff3b4e; }
+
+  /* NULLプレイ中: 隔離区域テーマ */
+  #screenGame.null-mode .hud-box { background: #101014; border-color: #3d3d4d; }
+  #screenGame.null-mode .tile {
+    background: linear-gradient(180deg, #1c1c24, #101014);
+    border-color: #3d3d4d; color: #e6e3f0;
+  }
+
+  /* ===== 結果画面 ===== */
+  .result { text-align: center; padding-top: 24px; }
+  .result-title { font-size: 2.4rem; font-weight: 900; letter-spacing: .1em; margin: 0 0 4px; }
+  .result-title.clear { color: #37d67a; }
+  .result-diff { color: #9a97a8; font-size: .9rem; letter-spacing: .15em; margin-bottom: 18px; }
+  .new-best {
+    display: inline-block; background: #ffd75e; color: #221a00; font-weight: 900;
+    border-radius: 99px; padding: 4px 16px; font-size: .9rem; letter-spacing: .1em;
+    margin-bottom: 14px; animation: pulse .45s ease-in-out infinite alternate;
+  }
+  .unlock-msg {
+    color: #ffd75e; font-weight: 900; font-size: 1.1rem;
+    letter-spacing: .06em; margin-bottom: 12px;
+  }
+  .quarantine-msg { color: #8b8899; font-size: .9rem; margin-bottom: 12px; }
+  .result-stats {
+    display: flex; gap: 10px; margin-bottom: 18px;
+  }
+  .result-stats .hud-box { padding: 14px 6px; }
+  .result-stats .hud-value { font-size: 1.7rem; }
+  .rank { font-size: 1.25rem; font-weight: 900; margin-bottom: 8px; }
+  .rank b { color: #ffd75e; font-size: 1.6rem; }
+  .taunt { color: #a5a2b3; font-size: .95rem; margin: 0 0 26px; line-height: 1.6; }
+  .result-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 難易度選択 -->
+  <section id="screenSelect">
+    <h1>ORDER <span class="hell">HELL</span></h1>
+    <p class="sub">シャッフルされた数字を、1から順に押すだけ。それだけのはずだった。</p>
+    <div class="blessing hidden" id="blessingBanner"></div>
+    <div class="diff-list" id="diffList"></div>
+  </section>
+
+  <!-- ゲーム -->
+  <section id="screenGame" class="hidden">
+    <div class="hud">
+      <div class="hud-box">
+        <div class="hud-label">つぎ</div>
+        <div class="hud-value" id="nextNum">1</div>
+      </div>
+      <div class="hud-box">
+        <div class="hud-label">タイム</div>
+        <div class="hud-value" id="timer">0.0</div>
+      </div>
+      <div class="hud-box">
+        <div class="hud-label">ミス</div>
+        <div class="hud-value" id="missCount">0</div>
+      </div>
+    </div>
+    <div class="progress"><div id="progressBar"></div></div>
+    <div class="msg" id="msg"></div>
+    <div class="board-outer">
+      <div class="board-flash" id="boardFlash"></div>
+      <div class="board-drift" id="boardDrift">
+        <div class="board-sway" id="boardSway">
+          <div class="board" id="board"></div>
+        </div>
+      </div>
+    </div>
+    <div class="game-foot">
+      <button class="btn ghost" id="quitBtn" type="button">諦める（逃げる）</button>
+    </div>
+  </section>
+
+  <!-- 結果 -->
+  <section id="screenResult" class="hidden">
+    <div class="result">
+      <p class="result-title clear" id="resultTitle">CLEAR!</p>
+      <div class="result-diff" id="resultDiff"></div>
+      <div><span class="new-best hidden" id="newBest">NEW BEST!</span></div>
+      <div class="unlock-msg hidden" id="unlockMsg"></div>
+      <div class="quarantine-msg hidden" id="quarantineMsg">…隔離区域に何かが追加された</div>
+      <div class="result-stats" id="resultStats"></div>
+      <div class="rank" id="rankLine"></div>
+      <p class="taunt" id="taunt"></p>
+      <div class="result-btns">
+        <button class="btn primary" id="retryBtn" type="button">もう一回</button>
+        <button class="btn" id="backBtn" type="button">難易度選択へ</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* 呪いフラグ: shuffleEvery=何個押すごとにシャッフル(0=なし) / tremble=震え / sway=揺れ /
+     blink=明滅 / blinkWeak=弱い明滅 / spin=盤面回転 / flip=数字上下反転トグル /
+     randRot=タイルごとに数字の向きランダム /
+     drift=盤面が円を描いて漂流 / mirror=盤面左右反転トグル / remainMsg=25個ごとに残数表示 /
+     notation="mixed"=アラビア・漢・ローマ数字が各約1/3（隔離難易度NULLのみ。本編はアラビア数字のみ） */
+  var DIFFS = [
+    { id: "easy",       name: "EASY",       color: "#37d67a", count: 9,   cols: 3,  penalty: 0, shuffleEvery: 0, gap: 8,
+      desc: "1〜9を順に押すだけ。平和。" },
+    { id: "normal",     name: "NORMAL",     color: "#a8d637", count: 16,  cols: 4,  penalty: 1, shuffleEvery: 0, gap: 8,
+      desc: "1〜16。ミスで+1秒。" },
+    { id: "hard",       name: "HARD",       color: "#ffd75e", count: 25,  cols: 5,  penalty: 1, shuffleEvery: 0, gap: 8,
+      desc: "1〜25。ミスで+1秒。ここまでは常識。" },
+    { id: "veryhard",   name: "VERY HARD",  color: "#ff9f2e", count: 25,  cols: 5,  penalty: 2, shuffleEvery: 3, gap: 8,
+      desc: "3個押すごとに盤面シャッフル。覚えた位置が無意味になる。" },
+    { id: "extreme",    name: "EXTREME",    color: "#ff6b2e", count: 25,  cols: 5,  penalty: 2, shuffleEvery: 3, gap: 8, tremble: true,
+      desc: "シャッフル＋タイルが小刻みに震える。狙いが定まらない。" },
+    { id: "lunatic",    name: "LUNATIC",    color: "#ff3b4e", count: 25,  cols: 5,  penalty: 3, shuffleEvery: 3, gap: 8, tremble: true, sway: true,
+      desc: "盤面ごと左右に揺れる。船酔い注意。" },
+    { id: "nightmare",  name: "NIGHTMARE",  color: "#c93bff", count: 36,  cols: 6,  penalty: 3, shuffleEvery: 2, gap: 8, tremble: true, sway: true, blink: true,
+      desc: "1〜36、2個ごとにシャッフル、数字が明滅する。" },
+    { id: "hell",       name: "HELL",       color: "#ff2a3c", count: 36,  cols: 6,  penalty: 3, shuffleEvery: 2, gap: 8, tremble: true, blink: true, spin: true, flip: true,
+      desc: "盤面が回転し、数字が上下反転する。6と9で死ぬ。" },
+    { id: "insane",     name: "INSANE",     color: "#e53935", count: 49,  cols: 7,  penalty: 3, shuffleEvery: 2, gap: 6, tremble: true, blink: true, spin: true, randRot: true,
+      desc: "7×7=49マス。数字の向きがバラバラで、横向きの数字と戦う。" },
+    { id: "abyss",      name: "ABYSS",      color: "#7c6cff", count: 64,  cols: 8,  penalty: 4, shuffleEvery: 1, gap: 5, tremble: true, blink: true, spin: true, randRot: true, drift: true,
+      desc: "8×8=64マス。1個押すごとに全シャッフル＋盤面が漂う。目が回る。" },
+    { id: "apocalypse", name: "APOCALYPSE", color: "#ff5722", count: 64,  cols: 8,  penalty: 5, shuffleEvery: 1, gap: 5, tremble: true, blink: true, spin: true, randRot: true, drift: true, mirror: true,
+      desc: "盤面が漂い、左右反転する。鏡文字の時間は、待つのも手。" },
+    { id: "unknown",    name: "？？？",      color: "#ffffff", count: 144, cols: 12, penalty: 5, shuffleEvery: 5, gap: 4, blink: true, blinkWeak: true, remainMsg: true, special: true,
+      desc: "12×12=144マス。探す、押す、探す、押す。それが人生。" }
+  ];
+
+  /* 隔離難易度NULL: ？？？クリア後にだけホームへ現れる。廃止した表記化け含む呪い全部盛り。
+     色ランダムは目のため入れない。 */
+  var NULL_DIFF = { id: "null", name: "NULL", color: "#9a97a8", count: 64, cols: 8, penalty: 5,
+    shuffleEvery: 1, gap: 5, tremble: true, blink: true, spin: true, randRot: true,
+    drift: true, mirror: true, notation: "mixed",
+    desc: "隔離区域。廃止された呪いの全部盛り。クリアするやつはいない（はず）。" };
+
+  var TAUNTS_CLEAR = [
+    "まあ、やればできるじゃん。",
+    "数字は逃げてないよ？（逃げてる）",
+    "その調子で次の難易度もどうぞ。地獄はまだ深い。",
+    "クリアおめでとう。でも盤面は反省してない。",
+    "指、震えてない？　震えてるのはタイルの方か。",
+    "速いね。でもベストは更新できるはず。たぶん。"
+  ];
+
+  /* ベストタイム保存（ストレージが使えない環境でもゲームを止めない）。
+     ルール変更（制限時間廃止・難易度追加）に伴いキーに v2 を付け、旧記録は引き継がない。 */
+  var store = {
+    get: function (key) {
+      try { return window.localStorage.getItem(key); } catch (e) { return null; }
+    },
+    set: function (key, value) {
+      try { window.localStorage.setItem(key, value); } catch (e) { /* 保存できなくても続行 */ }
+    }
+  };
+  function bestKey(id) { return "order-hell-best-v2-" + id; }
+  function clearedKey(id) { return "order-hell-cleared-v2-" + id; }
+
+  /* ストレージ不可環境でもセッション内で開放が進むよう、メモリ上の状態を併用する。 */
+  var bestMemory = {};
+  var clearedMemory = {};
+
+  function getBest(id) {
+    if (id in bestMemory) return bestMemory[id];
+    var v = store.get(bestKey(id));
+    var n = v === null ? NaN : parseFloat(v);
+    var best = isFinite(n) ? n : null;
+    bestMemory[id] = best;
+    return best;
+  }
+  function setBest(id, value) {
+    bestMemory[id] = value;
+    store.set(bestKey(id), String(value));
+  }
+  /* クリア済み判定: クリアフラグ、または既存ベスト記録があればクリア済み扱い
+     （開放制の導入前にクリアした分を巻き戻さない）。 */
+  function isCleared(id) {
+    if (clearedMemory[id]) return true;
+    if (store.get(clearedKey(id)) === "1" || getBest(id) !== null) {
+      clearedMemory[id] = true;
+      return true;
+    }
+    return false;
+  }
+  function markCleared(id) {
+    clearedMemory[id] = true;
+    store.set(clearedKey(id), "1");
+  }
+  /* 開放判定: クリア済みの最高難易度の次まで開放済み。
+     途中を飛ばしてクリア済み記録がある場合も、その次まで開放される。 */
+  function isUnlockedIndex(i) {
+    if (i === 0) return true;
+    var maxCleared = -1;
+    DIFFS.forEach(function (d, idx) { if (isCleared(d.id)) maxCleared = idx; });
+    return i <= maxCleared + 1;
+  }
+  /* HELLより後ろ（INSANE以降）は、前の難易度をクリアするまで存在自体を隠す。
+     カードを描画せず、名前も🔒もプレースホルダも出さない。出現＝開放で即プレイ可能。
+     後段に既存ベスト記録がある場合は isUnlockedIndex 経由でその難易度まで出現済みになる。 */
+  var HIDDEN_FROM_INDEX = 8; /* DIFFS[8] = INSANE */
+  function isVisibleIndex(i) {
+    return i < HIDDEN_FROM_INDEX || isUnlockedIndex(i);
+  }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var screenSelect = $("screenSelect"), screenGame = $("screenGame"), screenResult = $("screenResult");
+  var diffList = $("diffList"), board = $("board"), boardSway = $("boardSway"),
+      boardDrift = $("boardDrift"), boardFlash = $("boardFlash"),
+      blessingBanner = $("blessingBanner");
+  var quitBtn = $("quitBtn");
+  var nextNumEl = $("nextNum"), timerEl = $("timer"),
+      missEl = $("missCount"), progressBar = $("progressBar"), msgEl = $("msg");
+
+  var cur = null;        // 現在の難易度
+  var order = [];        // 盤面上の数字の並び（位置順）
+  var tileRot = [];      // 位置ごとの数字の向き（randRot用、シャッフル時に再抽選）
+  var tileNotation = []; // 位置ごとの表記 "arabic"|"kanji"|"roman"（notation用、シャッフル時に再抽選）
+  var next = 1;          // 次に押すべき数字
+  var misses = 0;
+  var penaltySec = 0;
+  var startAt = 0;
+  var timerId = null;
+  var flipId = null;
+  var mirrorId = null;
+  var playing = false;
+  var quitCount = 0;      // 諦める（逃げる）の連打カウント
+  var quitTimer = null;   // 連打受付ウィンドウ（切れたらリセット）
+  var QUIT_REQUIRED = 5;
+  var QUIT_WINDOW_MS = 1500;
+
+  function show(screen) {
+    [screenSelect, screenGame, screenResult].forEach(function (s) {
+      s.classList.toggle("hidden", s !== screen);
+    });
+    window.scrollTo(0, 0);
+  }
+
+  function fmt(sec) { return sec.toFixed(1); }
+
+  /* ===== 難易度選択画面 ===== */
+  function makeDiffCard(d, opts) {
+    opts = opts || {};
+    var locked = !!opts.locked;
+    var cleared = isCleared(d.id);
+    var best = getBest(d.id);
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "diff-card" + (d.special ? " special" : "") +
+      (d.id === "hell" ? " hell-card" : "") +
+      (opts.nullCard ? " null-card" : "") +
+      (locked ? " locked" : "");
+    btn.disabled = locked;
+    /* ロック中は名前・ドットを沈める（HELLだけは赤黒のまま） */
+    var nameColor = locked && d.id !== "hell" ? "#6f6c7d" : d.color;
+    var dotColor = locked && d.id !== "hell" ? "#3a3a48" : d.color;
+    var mark = locked ? " 🔒" : cleared ? ' <span class="clear-mark">✓</span>' : "";
+    var desc = locked
+      ? '？？？<span class="lock-note">前の難易度をクリアで開放</span>'
+      : d.desc;
+    btn.innerHTML =
+      '<span class="diff-dot" style="background:' + dotColor + '"></span>' +
+      '<span class="diff-main">' +
+        '<span class="diff-name" style="color:' + nameColor + '">' + d.name + mark + '</span>' +
+        '<span class="diff-desc" style="display:block">' + desc + '</span>' +
+      '</span>' +
+      '<span class="diff-best">BEST<b>' + (best === null ? "--.-" : fmt(best) + "秒") + '</b></span>';
+    if (!locked) btn.addEventListener("click", function () { startGame(d); });
+    return btn;
+  }
+
+  function renderSelect() {
+    var unknownCleared = isCleared("unknown");
+    blessingBanner.classList.toggle("hidden", !unknownCleared);
+    if (unknownCleared) {
+      blessingBanner.innerHTML =
+        "🏆 ？？？制覇おめでとう！144マスを探し切ったあなたはORDER HELLの覇者です" +
+        (isCleared("null")
+          ? '<span class="blessing-sub">そしてNULL制覇済み。人類の限界を超えました。</span>'
+          : "");
+    }
+    diffList.innerHTML = "";
+    DIFFS.forEach(function (d, i) {
+      /* INSANE以降は出現するまでカード自体を描画しない（存在を伏せる） */
+      if (!isVisibleIndex(i)) return;
+      diffList.appendChild(makeDiffCard(d, { locked: !isUnlockedIndex(i) }));
+    });
+    /* 隔離難易度NULLは？？？クリア後にだけ、さらっと追加される */
+    if (unknownCleared) {
+      var label = document.createElement("div");
+      label.className = "quarantine-label";
+      label.textContent = "— 隔離区域 —";
+      diffList.appendChild(label);
+      diffList.appendChild(makeDiffCard(NULL_DIFF, { nullCard: true }));
+    }
+  }
+
+  /* ===== ゲーム ===== */
+  function shuffledNumbers(count) {
+    var a = [];
+    for (var i = 1; i <= count; i++) a.push(i);
+    for (var j = a.length - 1; j > 0; j--) {
+      var k = Math.floor(Math.random() * (j + 1));
+      var t = a[j]; a[j] = a[k]; a[k] = t;
+    }
+    return a;
+  }
+
+  /* 盤面を新規抽選する（開始時とシャッフル時）。向き・表記もここでだけ再抽選する。 */
+  function dealBoard() {
+    order = shuffledNumbers(cur.count);
+    tileRot = [];
+    tileNotation = [];
+    for (var i = 0; i < cur.count; i++) {
+      tileRot.push(Math.floor(Math.random() * 4) * 90);
+      var r = Math.random();
+      if (cur.notation === "kanji") {
+        tileNotation.push(r < 0.4 ? "kanji" : "arabic");
+      } else if (cur.notation === "mixed") {
+        tileNotation.push(r < 1 / 3 ? "arabic" : r < 2 / 3 ? "kanji" : "roman");
+      } else {
+        tileNotation.push("arabic");
+      }
+    }
+  }
+
+  /* 数字表記の変換（漢数字・ローマ数字）。対象は最大144までだが汎用的に書く。 */
+  function toKanji(n) {
+    var digits = ["", "一", "二", "三", "四", "五", "六", "七", "八", "九"];
+    if (n < 10) return digits[n];
+    if (n < 100) {
+      var tens = Math.floor(n / 10), ones = n % 10;
+      return (tens > 1 ? digits[tens] : "") + "十" + (ones ? digits[ones] : "");
+    }
+    var hundreds = Math.floor(n / 100), rest = n % 100;
+    return (hundreds > 1 ? digits[hundreds] : "") + "百" +
+      (rest ? (rest < 10 ? "〇" : "") + toKanji(rest) : "");
+  }
+
+  function toRoman(n) {
+    var table = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"],
+                 [100, "C"], [90, "XC"], [50, "L"], [40, "XL"],
+                 [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+    var out = "";
+    table.forEach(function (pair) {
+      while (n >= pair[0]) { out += pair[1]; n -= pair[0]; }
+    });
+    return out;
+  }
+
+  function formatNumber(n, notation) {
+    if (notation === "kanji") return toKanji(n);
+    if (notation === "roman") return toRoman(n);
+    return String(n);
+  }
+
+  function tileFontSize(cols, text) {
+    var len = text.length;
+    if (len >= 7) return "0.42rem";  /* XXXVIII 等の長いローマ数字 */
+    if (len === 6) return "0.46rem";
+    if (len === 5) return "0.52rem";
+    if (len === 4) return "0.58rem";
+    if (len === 3) return cols >= 12 ? "0.62rem" : "0.66rem";  /* 六十四 等 */
+    return { 3: "2rem", 4: "1.7rem", 5: "1.45rem", 6: "1.2rem",
+             7: "1.05rem", 8: "0.95rem", 12: "0.8rem" }[cols] || "0.95rem";
+  }
+
+  function renderBoard() {
+    board.style.gridTemplateColumns = "repeat(" + cur.cols + ", 1fr)";
+    board.style.gap = cur.gap + "px";
+    board.className = "board" +
+      (cur.blink ? (cur.blinkWeak ? " blinking-weak" : " blinking") : "") +
+      (cur.cols >= 12 ? " denser" : cur.cols >= 7 ? " dense" : "") +
+      (board.classList.contains("flipped") ? " flipped" : "") +
+      (board.classList.contains("mirrored") ? " mirrored" : "");
+    board.innerHTML = "";
+    order.forEach(function (n, idx) {
+      var tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = "tile";
+      tile.dataset.num = n;
+      var span = document.createElement("span");
+      /* クリア済みは進捗が読めるようアラビア数字に戻す */
+      span.textContent = n < next ? String(n) : formatNumber(n, tileNotation[idx]);
+      tile.style.fontSize = tileFontSize(cur.cols, span.textContent);
+      if (cur.blink) {
+        span.style.animationDelay = (Math.random() * (cur.blinkWeak ? 1.7 : 1.1)).toFixed(2) + "s";
+      }
+      if (cur.randRot) span.style.transform = "rotate(" + tileRot[idx] + "deg)";
+      tile.appendChild(span);
+      if (n < next) {
+        tile.classList.add("done");
+        tile.disabled = true;
+      } else {
+        if (cur.tremble) {
+          tile.classList.add("trembling");
+          tile.style.animationDuration = (0.13 + Math.random() * 0.14).toFixed(3) + "s";
+          tile.style.animationDelay = (Math.random() * 0.2).toFixed(3) + "s";
+        }
+      }
+      tile.addEventListener("click", function () { onTile(tile, n); });
+      board.appendChild(tile);
+    });
+  }
+
+  function setMsg(text, isShuffle) {
+    msgEl.textContent = text;
+    msgEl.className = "msg" + (isShuffle ? " shuffle" : "");
+  }
+
+  function updateHud() {
+    nextNumEl.textContent = next <= cur.count ? next : "✓";
+    missEl.textContent = misses;
+    progressBar.style.width = ((next - 1) / cur.count * 100) + "%";
+  }
+
+  function elapsed() {
+    return (performance.now() - startAt) / 1000 + penaltySec;
+  }
+
+  function tick() {
+    if (!playing) return;
+    timerEl.textContent = fmt(elapsed());
+  }
+
+  /* 諦める（逃げる）の連打状態を初期表示に戻す */
+  function resetQuit() {
+    quitCount = 0;
+    clearTimeout(quitTimer);
+    quitTimer = null;
+    quitBtn.textContent = "諦める（逃げる）";
+    quitBtn.classList.remove("arming");
+    quitBtn.removeAttribute("data-count");
+  }
+
+  function startGame(d) {
+    resetQuit();
+    cur = d;
+    dealBoard();
+    next = 1;
+    misses = 0;
+    penaltySec = 0;
+    playing = true;
+
+    board.classList.remove("flipped");
+    board.classList.remove("mirrored");
+    boardFlash.classList.remove("on"); /* 前ゲームのフラッシュが再表示で再生されないように */
+    boardSway.className = "board-sway" + (d.sway ? " swaying" : "") + (d.spin ? " spinning" : "");
+    boardDrift.className = "board-drift" + (d.drift ? " drifting" : "");
+    screenGame.className = d.id === "hell" ? "hell-mode" : d.id === "null" ? "null-mode" : "";
+    setMsg(d.remainMsg
+      ? "144個。探して、押して、繰り返して。"
+      : "1から順に押してね。");
+    renderBoard();
+    updateHud();
+    show(screenGame);
+
+    startAt = performance.now();
+    tick();
+    clearInterval(timerId);
+    timerId = setInterval(tick, 50);
+
+    clearInterval(flipId);
+    if (d.flip) {
+      flipId = setInterval(function () {
+        if (playing) board.classList.toggle("flipped");
+      }, 2500);
+    }
+
+    clearInterval(mirrorId);
+    if (d.mirror) {
+      mirrorId = setInterval(function () {
+        if (playing) board.classList.toggle("mirrored");
+      }, 4000);
+    }
+  }
+
+  function stopTimers() {
+    playing = false;
+    resetQuit();
+    clearInterval(timerId);
+    clearInterval(flipId);
+    clearInterval(mirrorId);
+  }
+
+  function resetBoardFx() {
+    boardSway.className = "board-sway";
+    boardDrift.className = "board-drift";
+    board.classList.remove("flipped");
+    board.classList.remove("mirrored");
+  }
+
+  function onTile(tile, n) {
+    if (!playing || n < next) return;
+
+    if (n !== next) {
+      misses++;
+      penaltySec += cur.penalty;
+      tile.classList.remove("miss");
+      void tile.offsetWidth; /* アニメーション再始動 */
+      tile.classList.add("miss");
+      setMsg("それは" + n + "。次は" + next + "だよ" +
+        (cur.penalty > 0 ? "（+" + cur.penalty + "秒）" : "。"));
+      updateHud();
+      tick();
+      return;
+    }
+
+    next++;
+    updateHud();
+
+    if (next > cur.count) {
+      renderBoard();
+      finish();
+      return;
+    }
+
+    var cleared = next - 1;
+    var remainText = (cur.remainMsg && cleared % 25 === 0)
+      ? "まだ" + (cur.count - cleared) + "個あるよ。"
+      : "";
+    if (cur.shuffleEvery > 0 && cleared % cur.shuffleEvery === 0) {
+      dealBoard();
+      renderBoard();
+      boardFlash.classList.remove("on");
+      void boardFlash.offsetWidth;
+      boardFlash.classList.add("on");
+      setMsg("シャッフル！" + remainText, true);
+    } else {
+      renderBoard();
+      if (remainText) setMsg(remainText);
+      else if (msgEl.textContent) setMsg("");
+    }
+  }
+
+  /* ランクは1個あたり秒数で判定。マス数が多いほど1個の探索が重くなるので
+     閾値を sqrt(マス数/25) でスケールさせる（144マスでも自動で最下位にならない）。 */
+  function rankOf(perTile, count) {
+    var factor = Math.sqrt(count / 25);
+    if (perTile < 1.0 * factor) return "化け物";
+    if (perTile < 1.6 * factor) return "速い";
+    if (perTile < 2.6 * factor) return "普通";
+    return "のんびり";
+  }
+
+  function statBox(label, value) {
+    return '<div class="hud-box"><div class="hud-label">' + label + '</div>' +
+           '<div class="hud-value">' + value + '</div></div>';
+  }
+
+  function finish() {
+    var finalTime = elapsed();
+    stopTimers();
+    resetBoardFx();
+
+    var idx = DIFFS.indexOf(cur);
+    var nextDiff = idx >= 0 && idx + 1 < DIFFS.length ? DIFFS[idx + 1] : null;
+    var nextWasUnlocked = nextDiff ? isUnlockedIndex(idx + 1) : true;
+    markCleared(cur.id);
+
+    $("resultTitle").textContent = "CLEAR!";
+    $("resultDiff").textContent = cur.name;
+    var perTile = finalTime / cur.count;
+    $("resultStats").innerHTML =
+      statBox("タイム", fmt(finalTime) + "秒") +
+      statBox("ミス", misses + "回") +
+      statBox("1個あたり", fmt(perTile) + "秒");
+    $("rankLine").innerHTML = "ランク：<b>" + rankOf(perTile, cur.count) + "</b>";
+    $("taunt").textContent = cur.id === "null"
+      ? "NULL制覇。人類の限界を超えました。"
+      : cur.special
+        ? "144個探し切った。もう何も怖くない。"
+        : TAUNTS_CLEAR[Math.floor(Math.random() * TAUNTS_CLEAR.length)];
+
+    var unlockEl = $("unlockMsg");
+    if (nextDiff && !nextWasUnlocked) {
+      /* INSANE以降は「開放」ではなく「出現」として知らせる */
+      unlockEl.textContent = idx + 1 >= HIDDEN_FROM_INDEX
+        ? "新たな難易度 " + nextDiff.name + " が現れた！"
+        : nextDiff.name + "が開放された！";
+      unlockEl.classList.remove("hidden");
+    } else {
+      unlockEl.classList.add("hidden");
+    }
+    $("quarantineMsg").classList.toggle("hidden", cur.id !== "unknown");
+
+    var isNewBest = false;
+    var best = getBest(cur.id);
+    if (best === null || finalTime < best) {
+      isNewBest = true;
+      setBest(cur.id, finalTime);
+    }
+    $("newBest").classList.toggle("hidden", !isNewBest);
+    show(screenResult);
+  }
+
+  /* 誤クリック防止: 1回では戻らない。1.5秒以内に5回連打して初めて逃げられる。
+     クリックごとに受付ウィンドウがリフレッシュされ、切れたらカウントは0に戻る。 */
+  quitBtn.addEventListener("click", function () {
+    if (!playing) return;
+    quitCount++;
+    if (quitCount >= QUIT_REQUIRED) {
+      stopTimers(); /* resetQuit も含む */
+      resetBoardFx();
+      renderSelect();
+      show(screenSelect);
+      return;
+    }
+    quitBtn.textContent = "逃げるまであと" + (QUIT_REQUIRED - quitCount) + "回！";
+    quitBtn.classList.add("arming");
+    quitBtn.dataset.count = quitCount;
+    clearTimeout(quitTimer);
+    quitTimer = setTimeout(resetQuit, QUIT_WINDOW_MS);
+  });
+  $("retryBtn").addEventListener("click", function () { startGame(cur); });
+  $("backBtn").addEventListener("click", function () {
+    renderSelect();
+    show(screenSelect);
+  });
+
+  renderSelect();
+  show(screenSelect);
+})();
+</script>
+</body>
+</html>
