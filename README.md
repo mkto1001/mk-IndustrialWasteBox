@@ -8,6 +8,7 @@ mkto1001 が作ったHTMLミニゲーム（クソゲー）の置き場。
 
 | ゲーム | ファイル | 内容 |
 |---|---|---|
+| DATA DUNGEON | `games/data-dungeon.html` | 毎回形が変わるダンジョン探索RPG。敵は種族×特性のランダム生成、スキル2枠の厳選制、難易度3段階、商人で金貨を使える |
 | ORDER HELL | `games/order-hell.html` | シャッフルされた数字を1から順に押す。難易度ごとに盤面の呪いが増える。制限時間なし |
 | 回転算数 SPIN MATH | `games/spin-math.html` | 文字が高速回転する四則演算。60秒、間違えると煽られる |
 | ワードバトル | `games/wadobatoru.html` | 打った単語がステータスになって戦う。CPU戦／対人戦 |

@@ -1,0 +1,1877 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>ダンジョン探索RPG</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme: light dark;
+  --bg:#0c0e13; --panel:#151923; --panel2:#1b2130; --line:#2b3348;
+  --text:#eef1f8; --sub:#9aa6bd; --accent:#e8b44a; --accent2:#4fd1c5;
+  --red:#ff6b6b; --green:#5fd97a; --blue:#5aa9ff; --purple:#c792ff;
+  --wall:#232a3d; --wall-edge:#313b55; --floor:#141926; --floor-seen:#10131d;
+  --shadow:0 18px 50px rgba(0,0,0,.5);
+}
+@media (prefers-color-scheme: light){
+  :root{
+    --bg:#dde2ec; --panel:#f4f6fb; --panel2:#e7ebf4; --line:#bcc5d8;
+    --text:#1c2333; --sub:#5a6579; --accent:#b97f14; --accent2:#0f766e;
+    --wall:#8d99b5; --wall-edge:#74829f; --floor:#eef1f8; --floor-seen:#d7dce9;
+    --shadow:0 18px 50px rgba(40,50,80,.25);
+  }
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--text);
+  font-family:"Noto Sans JP","Hiragino Kaku Gothic ProN",sans-serif;
+  padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  min-height:100dvh;
+}
+button{font:inherit;color:inherit;cursor:pointer;min-height:2.4rem}
+button:disabled{opacity:.38;cursor:not-allowed}
+.dot{font-family:"DotGothic16","Noto Sans JP",sans-serif;letter-spacing:.04em}
+
+/* ---------- HUD ---------- */
+.hud{
+  position:sticky;top:0;z-index:20;
+  display:flex;align-items:center;gap:.9rem;flex-wrap:wrap;
+  padding:.55rem 1rem;background:var(--panel);border-bottom:2px solid var(--line);
+}
+.hud .floor{font-size:1.35rem;color:var(--accent);line-height:1;white-space:nowrap}
+.hud .floor small{display:block;font-size:.62rem;color:var(--sub);letter-spacing:.2em;margin-top:.15rem}
+.bars{display:flex;gap:.9rem;flex-wrap:wrap;flex:1;min-width:220px}
+.barbox{min-width:118px;flex:1;max-width:190px}
+.barbox .lab{display:flex;justify-content:space-between;font-size:.7rem;color:var(--sub);font-weight:700}
+.bar{height:11px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);overflow:hidden;margin-top:2px}
+.bar>i{display:block;height:100%;border-radius:6px;transition:width .35s ease}
+.bar.hp>i{background:linear-gradient(90deg,#37b24d,#5fd97a)}
+.bar.hp.low>i{background:linear-gradient(90deg,#d64545,#ff6b6b)}
+.bar.mp>i{background:linear-gradient(90deg,#3b82c4,#5aa9ff)}
+.bar.xp>i{background:linear-gradient(90deg,#b97f14,#e8b44a)}
+.hud .chips{display:flex;gap:.45rem;flex-wrap:wrap}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:.22rem .65rem;font-size:.8rem;font-weight:700;white-space:nowrap}
+.chip b{color:var(--accent)}
+.iconbtn{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:.3rem .6rem;font-size:.78rem;font-weight:700;min-width:2.4rem}
+
+/* ---------- layout ---------- */
+.layout{
+  display:grid;grid-template-columns:minmax(0,620px) minmax(280px,380px);
+  gap:1rem;justify-content:center;align-items:start;
+  padding:1rem;max-width:1100px;margin:0 auto;
+}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr);padding:.7rem}}
+.objective{
+  display:flex;justify-content:space-between;align-items:center;gap:.6rem;
+  margin-bottom:.55rem;font-weight:700;font-size:.95rem;
+}
+.objective .boss-tag{color:var(--red);font-size:.78rem;border:1px solid var(--red);border-radius:999px;padding:.12rem .55rem;white-space:nowrap}
+
+/* ---------- map ---------- */
+.mapwrap{position:relative}
+#map{
+  display:grid;grid-template-columns:repeat(13,1fr);gap:2px;
+  background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:6px;
+  box-shadow:var(--shadow);user-select:none;-webkit-user-select:none;touch-action:manipulation;
+}
+#map.shake{animation:shake .22s}
+@keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+.tile{
+  aspect-ratio:1;border-radius:4px;display:flex;align-items:center;justify-content:center;
+  font-family:"DotGothic16",monospace;font-size:clamp(.8rem,3.4vw,1.25rem);line-height:1;
+  background:var(--floor);color:var(--sub);position:relative;overflow:hidden;
+}
+.tile.unseen{background:var(--floor-seen);color:transparent;opacity:.38}
+.tile.seen{background:var(--floor-seen);opacity:.55}
+.tile.wall{background:var(--wall);box-shadow:inset 0 -3px 0 var(--wall-edge)}
+.tile.wall.seen{opacity:.5}
+.tile.stairs{color:var(--accent);background:color-mix(in srgb,var(--accent) 18%,var(--floor));font-weight:900}
+.tile.stairs.locked{color:var(--red);background:color-mix(in srgb,var(--red) 16%,var(--floor))}
+.tile.chest{color:var(--accent)}
+.tile.potion{color:var(--green)}
+.tile.merchant{color:var(--purple);background:color-mix(in srgb,var(--purple) 18%,var(--floor));font-weight:900}
+.tile.enemy{font-weight:900;text-shadow:0 0 8px currentColor}
+.tile.enemy.elite{outline:2px solid var(--purple);outline-offset:-2px}
+.tile.enemy.boss{outline:2px solid var(--red);outline-offset:-2px;font-size:clamp(1rem,4vw,1.5rem)}
+.tile.player{color:#fff;background:var(--accent2);font-weight:900;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent2) 55%,transparent),0 0 16px color-mix(in srgb,var(--accent2) 70%,transparent);z-index:1}
+@media(prefers-color-scheme:light){.tile.player{color:#fff}}
+.legend{display:flex;flex-wrap:wrap;gap:.35rem .9rem;margin-top:.55rem;font-size:.74rem;color:var(--sub)}
+.legend b{font-family:"DotGothic16",monospace;color:var(--text)}
+
+/* ---------- d-pad ---------- */
+.dpad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,52px);gap:6px;justify-content:center;margin-top:.8rem}
+.dpad button{
+  background:var(--panel);border:2px solid var(--line);border-radius:14px;
+  font-size:1.25rem;font-weight:900;touch-action:manipulation;
+}
+.dpad button:active{background:var(--panel2);transform:translateY(1px)}
+.dpad .wait{font-size:.72rem;color:var(--sub)}
+@media(min-width:901px){.dpad{grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,42px)}}
+
+/* ---------- side panel ---------- */
+.panel{background:var(--panel);border:2px solid var(--line);border-radius:14px;padding:.85rem 1rem;margin-bottom:1rem}
+.panel h2{margin:0 0 .6rem;font-size:.82rem;letter-spacing:.18em;color:var(--sub)}
+.statgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;text-align:center}
+.statgrid .st{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:.4rem .1rem}
+.statgrid .st b{display:block;font-size:1.12rem;line-height:1.15}
+.statgrid .st span{font-size:.64rem;color:var(--sub);font-weight:700;letter-spacing:.08em}
+.equip{list-style:none;margin:.7rem 0 0;padding:0;display:grid;gap:.4rem}
+.equip li{display:flex;justify-content:space-between;gap:.6rem;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:.45rem .65rem;font-size:.85rem}
+.equip .slot{color:var(--sub);font-size:.7rem;font-weight:700;letter-spacing:.1em;white-space:nowrap;padding-top:.15rem}
+.equip .nm{font-weight:700;text-align:right}
+.equip .st2{display:block;font-size:.72rem;color:var(--sub);font-weight:400}
+.r-common{color:var(--text)} .r-rare{color:var(--blue)} .r-epic{color:var(--purple)} .r-legendary{color:var(--accent)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.actbtn{background:var(--panel2);border:2px solid var(--line);border-radius:12px;padding:.55rem .4rem;font-weight:700;font-size:.88rem}
+.actbtn:active{transform:translateY(1px)}
+.actbtn.primary{background:var(--accent);border-color:var(--accent);color:#1c1607}
+#log{list-style:none;margin:0;padding:0;display:grid;gap:.3rem;font-size:.84rem;line-height:1.45;max-height:240px;overflow-y:auto}
+#log li{border-bottom:1px dashed var(--line);padding-bottom:.3rem}
+#log li:last-child{border-bottom:none}
+#log .good{color:var(--green)} #log .bad{color:var(--red)} #log .gold{color:var(--accent)} #log .sys{color:var(--accent2)}
+
+/* ---------- overlays / modal ---------- */
+.overlay{
+  position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;
+  background:rgba(5,7,12,.68);backdrop-filter:blur(3px);padding:1rem;
+  padding-bottom:max(1rem,env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+}
+.overlay[hidden]{display:none}
+.card{
+  background:var(--panel);border:2px solid var(--line);border-radius:18px;box-shadow:var(--shadow);
+  width:min(560px,100%);max-height:92dvh;overflow-y:auto;padding:1.4rem 1.4rem 1.2rem;
+}
+.card h1{margin:0;font-size:2rem;line-height:1.15}
+.card h1 .accent{color:var(--accent)}
+.card h2{margin:0 0 .4rem;font-size:1.35rem}
+.card p{line-height:1.65;color:var(--sub);margin:.5rem 0}
+.card p b{color:var(--text)}
+.bigbtn{
+  display:block;width:100%;margin-top:1rem;padding:.85rem;border-radius:14px;border:2px solid var(--accent);
+  background:var(--accent);color:#1c1607;font-weight:900;font-size:1.05rem;
+}
+.ghostbtn{
+  display:block;width:100%;margin-top:.55rem;padding:.7rem;border-radius:14px;
+  background:var(--panel2);border:2px solid var(--line);font-weight:700;
+}
+.howto{display:grid;gap:.45rem;margin:1rem 0 0;padding:0;list-style:none;font-size:.9rem;line-height:1.55}
+.howto li{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:.5rem .75rem}
+.choices{display:grid;gap:.6rem;margin-top:1rem}
+.choice{
+  text-align:left;background:var(--panel2);border:2px solid var(--line);border-radius:14px;padding:.8rem 1rem;
+}
+.choice:hover,.choice:focus-visible{border-color:var(--accent)}
+.choice b{font-size:1.02rem}
+.choice span{display:block;color:var(--sub);font-size:.85rem;margin-top:.2rem;line-height:1.5}
+.choice .price{display:inline;color:var(--accent);font-weight:900;margin-left:.45rem}
+.choice .price.cant{color:var(--red)}
+.choice .diff-mult{float:right;font-family:"DotGothic16",monospace;font-size:1.45rem;line-height:1;margin-left:.6rem}
+.diff-card.infinity{border-color:var(--purple);background:color-mix(in srgb,var(--purple) 15%,var(--panel2))}
+.unlock-banner{border:2px solid var(--purple);border-radius:12px;padding:.6rem .9rem;margin-top:1rem;font-weight:900;
+  background:color-mix(in srgb,var(--purple) 15%,var(--panel2));text-align:center}
+.cmdhint{margin-top:.9rem;text-align:center;font-size:.78rem;color:var(--sub);line-height:1.6}
+.cmdpad{display:flex;gap:.4rem;justify-content:center;margin-top:.45rem}
+.cmdpad button{width:2.55rem;height:2.55rem;border-radius:10px;background:var(--panel2);border:1px solid var(--line);
+  color:var(--sub);font-weight:900;font-size:.95rem;touch-action:manipulation}
+.cmdpad button:active{background:var(--panel);color:var(--text);transform:translateY(1px)}
+.cmddots{text-align:center;letter-spacing:.4em;color:var(--sub);font-size:.6rem;margin-top:.5rem;min-height:1em}
+.cmddots .on{color:var(--accent)}
+.shop-sec{margin:1.05rem 0 0;font-size:.78rem;letter-spacing:.16em;color:var(--sub);font-weight:700}
+.shop-sec+.choices{margin-top:.5rem}
+.vs{display:grid;grid-template-columns:1fr auto 1fr;gap:.6rem;align-items:stretch;margin-top:1rem}
+.vs .box{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:.7rem .8rem;font-size:.85rem}
+.vs .box h3{margin:0 0 .35rem;font-size:.68rem;letter-spacing:.14em;color:var(--sub)}
+.vs .arrow{align-self:center;font-size:1.3rem;color:var(--accent);font-weight:900}
+.diff-up{color:var(--green);font-weight:700}.diff-down{color:var(--red);font-weight:700}
+.resultgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:.55rem;margin-top:1rem}
+.resultgrid .rg{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:.6rem;text-align:center}
+.resultgrid .rg b{display:block;font-size:1.4rem}
+.resultgrid .rg span{font-size:.7rem;color:var(--sub);font-weight:700;letter-spacing:.1em}
+
+/* ---------- battle ---------- */
+.battle-card{width:min(620px,100%)}
+.enemy-stage{
+  position:relative;text-align:center;border-radius:14px;padding:1rem .6rem .7rem;
+  background:radial-gradient(ellipse 70% 90% at 50% 100%,var(--panel2),transparent);
+  border:1px solid var(--line);overflow:hidden;
+}
+.enemy-stage svg{width:min(210px,52vw);height:auto;filter:drop-shadow(0 10px 14px rgba(0,0,0,.4))}
+.enemy-stage.hit svg{animation:hitshake .3s}
+@keyframes hitshake{20%{transform:translateX(-7px)}45%{transform:translateX(6px)}70%{transform:translateX(-3px)}}
+.enemy-name{font-size:1.25rem;font-weight:900;margin-top:.2rem}
+.enemy-sub{font-size:.78rem;color:var(--sub);margin-top:.15rem}
+.trait-tag{display:inline-block;border:1px solid currentColor;border-radius:999px;padding:.05rem .55rem;font-size:.72rem;font-weight:700;margin-left:.35rem;vertical-align:middle}
+.enemy-hp{max-width:380px;margin:.55rem auto 0}
+.floatnum{
+  position:absolute;left:50%;top:34%;transform:translateX(-50%);
+  font-family:"DotGothic16",monospace;font-size:1.9rem;font-weight:900;color:#fff;
+  text-shadow:0 2px 0 rgba(0,0,0,.65),0 0 14px rgba(0,0,0,.5);pointer-events:none;
+  animation:floatup .85s ease-out forwards;z-index:3;white-space:nowrap;
+}
+.floatnum.crit{color:var(--accent);font-size:2.4rem}
+.floatnum.heal{color:var(--green)}
+.floatnum.hurt{color:var(--red)}
+.floatnum.miss{color:var(--sub);font-size:1.3rem}
+@keyframes floatup{to{transform:translate(-50%,-64px);opacity:0}}
+.battle-me{display:flex;justify-content:space-between;gap:.7rem;flex-wrap:wrap;margin-top:.8rem;font-size:.86rem;font-weight:700}
+.battle-me .poison{color:#a3e635}
+#battleLog{
+  list-style:none;margin:.7rem 0 0;padding:.6rem .8rem;background:var(--panel2);
+  border:1px solid var(--line);border-radius:12px;height:104px;overflow-y:auto;
+  font-size:.86rem;line-height:1.55;display:flex;flex-direction:column;gap:.15rem;
+}
+#battleLog .good{color:var(--green)}#battleLog .bad{color:var(--red)}#battleLog .gold{color:var(--accent)}
+.battle-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:.8rem}
+.grade{font-weight:900;margin-left:.35rem}.grade-S{color:var(--accent)}.grade-A{color:var(--purple)}
+.grade-B{color:var(--blue)}.grade-C{color:var(--accent2)}.grade-D{color:var(--sub)}
+.equip li.empty{opacity:.55}.skill-new{background:var(--panel2);border:2px solid var(--accent);border-radius:14px;padding:.85rem 1rem;margin-top:1rem}
+.skill-new b{font-size:1.1rem}.skill-new span{display:block;color:var(--sub);font-size:.86rem;margin-top:.25rem;line-height:1.55}
+.bbtn.empty-slot{opacity:.55;border-style:dashed}
+@media(max-width:520px){.battle-btns{grid-template-columns:repeat(2,1fr)}}
+.bbtn{background:var(--panel2);border:2px solid var(--line);border-radius:12px;padding:.6rem .3rem;font-weight:900;font-size:.95rem}
+.bbtn small{display:block;font-size:.66rem;color:var(--sub);font-weight:700;margin-top:.15rem}
+.bbtn.atk{background:var(--accent);border-color:var(--accent);color:#1c1607}
+.bbtn.atk small{color:#5c4a12}
+.bbtn:active:not(:disabled){transform:translateY(1px)}
+@media(prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+</style>
+</head>
+<body>
+
+<header class="hud">
+  <div class="floor dot"><span id="hudFloor">1F</span><small>DATA DUNGEON</small></div>
+  <div class="bars">
+    <div class="barbox"><div class="lab"><span>HP</span><span id="hpText">-</span></div><div class="bar hp" id="hpBar"><i style="width:100%"></i></div></div>
+    <div class="barbox"><div class="lab"><span>MP</span><span id="mpText">-</span></div><div class="bar mp"><i id="mpFill" style="width:100%"></i></div></div>
+    <div class="barbox"><div class="lab"><span id="lvText">Lv.1</span><span id="xpText">-</span></div><div class="bar xp"><i id="xpFill" style="width:0%"></i></div></div>
+  </div>
+  <div class="chips">
+    <span class="chip">難易度 <b id="hudDiff">ノーマル ×1</b></span>
+    <span class="chip">薬 <b id="hudPotions">3</b></span>
+    <span class="chip">金 <b id="hudGold">0</b>G</span>
+    <span class="chip">討伐 <b id="hudKills">0</b></span>
+    <button class="iconbtn" id="soundBtn" aria-label="サウンド切り替え">音 ON</button>
+  </div>
+</header>
+
+<div class="layout">
+  <section>
+    <div class="objective"><span id="objective">階段を探して降りよう</span><span class="boss-tag" id="bossTag" hidden>BOSS FLOOR</span></div>
+    <div class="mapwrap"><div id="map" aria-label="ダンジョンマップ"></div></div>
+    <div class="legend">
+      <span><b style="color:var(--accent2)">@</b> あなた</span>
+      <span><b style="color:var(--accent)">&gt;</b> 階段</span>
+      <span><b style="color:var(--accent)">箱</b> 宝箱</span>
+      <span><b style="color:var(--green)">薬</b> 回復薬</span>
+      <span><b style="color:var(--purple)">商</b> 商人（買い物は1回のみ）</span>
+      <span><b>漢字</b> 敵（ぶつかると戦闘）</span>
+    </div>
+    <div class="dpad" aria-label="移動パッド">
+      <span></span><button data-dir="0,-1" aria-label="上へ">▲</button><span></span>
+      <button data-dir="-1,0" aria-label="左へ">◀</button>
+      <button class="wait" id="waitBtn" aria-label="待機">待機</button>
+      <button data-dir="1,0" aria-label="右へ">▶</button>
+      <span></span><button data-dir="0,1" aria-label="下へ">▼</button><span></span>
+    </div>
+  </section>
+
+  <aside>
+    <div class="panel">
+      <h2>ステータス</h2>
+      <div class="statgrid" id="statGrid"></div>
+      <ul class="equip" id="equipList"></ul>
+      <h2 style="margin-top:.9rem">スキル <span id="skillCount">（0 / 2）</span></h2>
+      <ul class="equip" id="skillList" style="margin-top:0"></ul>
+    </div>
+    <div class="panel">
+      <h2>行動</h2>
+      <div class="actions">
+        <button class="actbtn" id="potionBtn">回復薬を使う</button>
+        <button class="actbtn" id="helpBtn">遊び方</button>
+        <button class="actbtn" id="restartBtn">最初から</button>
+        <button class="actbtn" id="waitBtn2">1ターン待機</button>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>ログ</h2>
+      <ul id="log" aria-live="polite"></ul>
+    </div>
+  </aside>
+</div>
+
+<div class="overlay" id="overlay" hidden><div class="card" id="modalCard" role="dialog" aria-modal="true"></div></div>
+
+<div class="overlay" id="battleOverlay" hidden>
+  <div class="card battle-card" role="dialog" aria-modal="true" aria-label="戦闘">
+    <div class="enemy-stage" id="enemyStage">
+      <div id="enemyArt"></div>
+      <div class="enemy-name" id="enemyName">-</div>
+      <div class="enemy-sub" id="enemySub">-</div>
+      <div class="enemy-hp">
+        <div class="lab" style="display:flex;justify-content:space-between;font-size:.7rem;color:var(--sub);font-weight:700"><span>敵HP</span><span id="enemyHpText">-</span></div>
+        <div class="bar hp" id="enemyHpBar"><i id="enemyHpFill" style="width:100%"></i></div>
+      </div>
+    </div>
+    <div class="battle-me" id="battleMe"></div>
+    <ul id="battleLog" aria-live="polite"></ul>
+    <div class="battle-btns" id="battleBtns"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= DATA ================= */
+var SIZE = 13;
+var SPECIES = [
+  {id:"slime",   name:"スライム",     glyph:"ス", color:"#5fd97a", hp:1.15, atk:0.80, def:0, spd:6,  dodge:0,  minF:1, shape:"blob"},
+  {id:"bat",     name:"洞窟コウモリ", glyph:"コ", color:"#c792ff", hp:0.70, atk:0.90, def:0, spd:16, dodge:8,  minF:1, shape:"bat"},
+  {id:"goblin",  name:"ゴブリン",     glyph:"ゴ", color:"#a3c14a", hp:0.90, atk:1.00, def:1, spd:11, dodge:3,  minF:1, shape:"goblin"},
+  {id:"spider",  name:"毒グモ",       glyph:"蜘", color:"#ff9f43", hp:0.80, atk:1.00, def:0, spd:14, dodge:6,  minF:2, shape:"spider"},
+  {id:"skeleton",name:"スケルトン",   glyph:"骨", color:"#e8e4d8", hp:0.95, atk:1.05, def:2, spd:9,  dodge:2,  minF:2, shape:"skull"},
+  {id:"orc",     name:"オーク",       glyph:"オ", color:"#7fb069", hp:1.30, atk:1.15, def:2, spd:8,  dodge:0,  minF:3, shape:"orc"},
+  {id:"wraith",  name:"亡霊",         glyph:"霊", color:"#7dd3fc", hp:0.85, atk:1.18, def:1, spd:13, dodge:14, minF:4, shape:"wraith"},
+  {id:"golem",   name:"石ゴーレム",   glyph:"岩", color:"#9aa6bd", hp:1.80, atk:0.95, def:5, spd:5,  dodge:0,  minF:4, shape:"golem"},
+  {id:"mimic",   name:"ミミック",     glyph:"箱", color:"#e8b44a", hp:1.25, atk:1.12, def:2, spd:9,  dodge:2,  minF:99,shape:"mimic"}
+];
+var TRAITS = [
+  {id:"swift",   name:"疾風",   color:"#4fd1c5", desc:"素早く、ときどき2回攻撃する"},
+  {id:"poison",  name:"猛毒",   color:"#a3e635", desc:"攻撃に毒が混ざる"},
+  {id:"vampire", name:"吸血",   color:"#ff6b6b", desc:"与えたダメージを吸収して回復する"},
+  {id:"berserk", name:"狂戦士", color:"#ff4757", desc:"HPが減るほど攻撃力が上がる"},
+  {id:"shell",   name:"硬殻",   color:"#9aa6bd", desc:"防御力がとても高い"},
+  {id:"thorns",  name:"棘",     color:"#ffa502", desc:"攻撃した相手にダメージを返す"},
+  {id:"drainmp", name:"吸魔",   color:"#5aa9ff", desc:"攻撃でMPを奪う"},
+  {id:"regen",   name:"再生",   color:"#5fd97a", desc:"毎ターンHPが回復する"},
+  {id:"ghost",   name:"透明",   color:"#c792ff", desc:"攻撃を避けやすい"},
+  {id:"bomb",    name:"爆発",   color:"#ff7f50", desc:"倒されると爆発してダメージを与える"}
+];
+var BOSS_NAMES = ["門番ゴーレム","深淵の騎士","腐敗の女王","虚空の竜","終焉の番人","無限の支配者"];
+var RARITIES = [
+  {id:"common",   name:"",       mult:1.0,  salvage:8},
+  {id:"rare",     name:"上質な", mult:1.35, salvage:20},
+  {id:"epic",     name:"魔力の", mult:1.8,  salvage:45},
+  {id:"legendary",name:"伝説の", mult:2.5,  salvage:100}
+];
+var WEAPON_NAMES = ["木の剣","鉄の剣","鋼の斧","銀の槍","騎士の長剣","魔剣","竜殺し","星砕き"];
+var ARMOR_NAMES  = ["布の服","革の鎧","鎖帷子","鉄の鎧","騎士の甲冑","魔導のローブ","竜鱗の鎧","神域の聖衣"];
+var CHARM_NAMES  = ["木彫りのお守り","銅の指輪","銀のブローチ","疾風の羽根","吸血の牙","幸運のコイン","星の欠片","運命の糸"];
+var AFFIXES = [
+  {name:"鋭い",   stat:"atk",       val:function(f){return 1+Math.floor(f/3);}},
+  {name:"頑丈な", stat:"def",       val:function(f){return 1+Math.floor(f/4);}},
+  {name:"生命の", stat:"hp",        val:function(f){return 6+f*2;}},
+  {name:"疾風の", stat:"spd",       val:function(f){return 2;}},
+  {name:"会心の", stat:"crit",      val:function(f){return 5;}},
+  {name:"吸血の", stat:"lifesteal", val:function(f){return 4;}}
+];
+var PERKS = [
+  {id:"vit",  name:"生命力",   desc:"最大HP +14、HPを14回復", apply:function(p){p.baseMaxHp+=14;p.hp+=14;}},
+  {id:"str",  name:"腕力",     desc:"攻撃力 +3", apply:function(p){p.baseAtk+=3;}},
+  {id:"tough",name:"堅牢",     desc:"防御力 +2", apply:function(p){p.baseDef+=2;}},
+  {id:"swift",name:"俊足",     desc:"素早さ +2、回避率 +3%", apply:function(p){p.baseSpd+=2;p.dodge+=3;}},
+  {id:"crit", name:"会心",     desc:"会心率 +6%", apply:function(p){p.crit+=6;}},
+  {id:"vamp", name:"吸血",     desc:"与ダメージの4%を吸収", apply:function(p){p.lifesteal+=4;}},
+  {id:"thorn",name:"棘の鎧",   desc:"受けた攻撃に4ダメージで反撃", apply:function(p){p.thorns+=4;}},
+  {id:"magic",name:"魔力",     desc:"最大MP +6、スキル効果 +15%", apply:function(p){p.maxMp+=6;p.mp+=6;p.skillPower+=15;}},
+  {id:"regen",name:"再生",     desc:"戦闘中・探索中に少しずつ回復", apply:function(p){p.regen+=1;}},
+  {id:"alch", name:"薬学",     desc:"回復薬 +2、回復量 +40%", apply:function(p){S.potions+=2;p.potionPower+=40;}},
+  {id:"luck", name:"幸運",     desc:"装備ドロップ率と金貨アップ", apply:function(p){p.luck+=1;}},
+  {id:"heal", name:"全回復",   desc:"HP・MP全回復、回復薬 +1", apply:function(p){p.hp=stats().maxHp;p.mp=p.maxMp;S.potions+=1;}}
+];
+
+
+/* スキル：最大2つ保持。効果値は入手時にロールされ、深いフロアほど高く出やすい（厳選要素）。
+   rolls: [パラメータ名, 最小, 最大, 逆転(小さいほど良いか)] */
+var SKILL_TYPES = [
+  {id:"power",    name:"パワースラッシュ", mp:4, rolls:[["power",145,215],["crit",0,20]]},
+  {id:"double",   name:"連撃",             mp:6, rolls:[["power",58,88],["crit",0,15]]},
+  {id:"drain",    name:"ドレイン",         mp:5, rolls:[["power",95,145],["drain",30,65]]},
+  {id:"flame",    name:"炎撃",             mp:5, rolls:[["power",105,155],["burnRate",14,30],["burnTurns",2,4]]},
+  {id:"frost",    name:"氷結斬",           mp:5, rolls:[["power",90,135],["freeze",20,45]]},
+  {id:"thunder",  name:"雷撃",             mp:7, rolls:[["power",165,265],["crit",10,30]]},
+  {id:"poison",   name:"毒刃",             mp:4, rolls:[["power",75,115],["poisonRate",12,26],["poisonTurns",3,5]]},
+  {id:"critslash",name:"疾風斬",           mp:4, rolls:[["power",100,145],["crit",35,65]]},
+  {id:"manadrain",name:"吸魔撃",           mp:3, rolls:[["power",80,120],["mpRestore",4,8]]},
+  {id:"berserk",  name:"背水斬",           mp:3, rolls:[["power",185,285],["selfDamage",8,16,true]]},
+  {id:"heal",     name:"ヒール",           mp:6, rolls:[["heal",28,48]]},
+  {id:"barrier",  name:"バリア",           mp:4, rolls:[["shield",20,38]]}
+];
+
+/* 難易度：敵のHP・攻撃・防御に倍率がかかる。インフィニティは隠しコマンドで解放。 */
+var DIFFICULTIES = {
+  normal:  {id:"normal",   name:"ノーマル",       mult:1, color:"var(--accent2)",
+            desc:"これまでのダンジョン。敵のステータスは通常通り。"},
+  hard:    {id:"hard",     name:"ハード",         mult:1.5, color:"#ff9f43",
+            desc:"敵のHP・攻撃・防御が1.5倍。回復薬の使いどころが命綱になる。"},
+  hell:    {id:"hell",     name:"ヘル",           mult:2, color:"var(--red)",
+            desc:"敵のHP・攻撃・防御が2倍。油断した瞬間に死ぬ。"},
+  infinity:{id:"infinity", name:"インフィニティ", mult:3, color:"var(--purple)",
+            desc:"敵のHP・攻撃・防御が3倍。終わりは、ない。"}
+};
+var infinityUnlocked = false; // session only; reload = enter the command again
+var CMD_SEQ = ["up","up","down","down","left","right","left","right","b","a"];
+var cmdProgress = 0;
+
+/* ================= UTILS ================= */
+function $(id){return document.getElementById(id);}
+function rand(a,b){return a+Math.random()*(b-a);}
+function irand(a,b){return Math.floor(rand(a,b+1));}
+function pick(arr){return arr[Math.floor(Math.random()*arr.length)];}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function key(x,y){return x+","+y;}
+function delay(ms){return new Promise(function(r){setTimeout(r,ms);});}
+
+/* ================= SOUND ================= */
+var audioCtx=null;
+function beep(freq,dur,type,vol,when){
+  if(!S||!S.sound)return;
+  try{
+    if(!audioCtx)audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==="suspended")audioCtx.resume();
+    var t=audioCtx.currentTime+(when||0);
+    var o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.type=type||"square";o.frequency.value=freq;
+    g.gain.setValueAtTime(vol||0.05,t);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g);g.connect(audioCtx.destination);
+    o.start(t);o.stop(t+dur);
+  }catch(e){}
+}
+var SFX={
+  step:function(){beep(180,0.05,"triangle",0.02);},
+  bump:function(){beep(90,0.08,"square",0.04);},
+  hit:function(){beep(320,0.09,"sawtooth",0.05);beep(160,0.12,"square",0.04,0.02);},
+  crit:function(){beep(880,0.1,"square",0.06);beep(1320,0.16,"square",0.05,0.06);},
+  hurt:function(){beep(140,0.15,"sawtooth",0.06);},
+  heal:function(){beep(523,0.12,"sine",0.06);beep(784,0.18,"sine",0.06,0.09);},
+  chest:function(){[523,659,784,1046].forEach(function(f,i){beep(f,0.14,"triangle",0.06,i*0.08);});},
+  levelup:function(){[392,523,659,784,1046].forEach(function(f,i){beep(f,0.18,"square",0.045,i*0.09);});},
+  stairs:function(){[784,659,523,392].forEach(function(f,i){beep(f,0.16,"triangle",0.05,i*0.1);});},
+  die:function(){[330,262,196,131].forEach(function(f,i){beep(f,0.3,"sawtooth",0.05,i*0.18);});}
+};
+
+/* ================= STATE ================= */
+var S=null;
+function newPlayer(){
+  return {
+    x:1,y:1,lvl:1,xp:0,xpNext:30,
+    hp:66,baseMaxHp:62,mp:14,maxMp:14,
+    baseAtk:11,baseDef:2,baseSpd:10,
+    crit:10,dodge:3,lifesteal:0,thorns:0,regen:0,
+    skillPower:0,potionPower:0,luck:0,skills:[],
+    equip:{
+      weapon:{slot:"weapon",name:"木の剣",rarity:"common",stats:{atk:3}},
+      armor:{slot:"armor",name:"革の鎧",rarity:"common",stats:{def:2,hp:4}},
+      charm:{slot:"charm",name:"木彫りのお守り",rarity:"common",stats:{crit:2}}
+    }
+  };
+}
+function newGame(diffId){
+  S={
+    mode:"title",difficulty:DIFFICULTIES[diffId]||DIFFICULTIES.normal,
+    floor:1,turn:0,grid:[],explored:{},
+    player:newPlayer(),enemies:[],chests:[],floorPotions:[],
+    stairs:{x:11,y:11},bossAlive:false,
+    potions:3,gold:0,kills:0,bestFloor:1,
+    battle:null,pending:[],currentChoices:null,currentLoot:null,currentSkillOffer:null,merchant:null,shop:null,returnToShop:false,shopOpen:false,
+    prevPos:{x:1,y:1},sound:true,log:[]
+  };
+  genFloor(1);
+}
+function stats(){
+  var p=S.player,st={
+    maxHp:p.baseMaxHp,atk:p.baseAtk,def:p.baseDef,spd:p.baseSpd,
+    crit:p.crit,dodge:p.dodge,lifesteal:p.lifesteal
+  };
+  ["weapon","armor","charm"].forEach(function(slot){
+    var it=p.equip[slot];if(!it)return;
+    for(var k in it.stats){
+      if(k==="hp")st.maxHp+=it.stats[k];
+      else if(st[k]!==undefined)st[k]+=it.stats[k];
+    }
+  });
+  return st;
+}
+
+/* ================= FLOOR GEN ================= */
+function genFloor(f){
+  var g=[],x,y;
+  for(y=0;y<SIZE;y++){g.push([]);for(x=0;x<SIZE;x++)g[y].push(1);}
+  // maze carve (odd cells)
+  var stack=[[1,1]];g[1][1]=0;
+  var dirs=[[2,0],[-2,0],[0,2],[0,-2]];
+  while(stack.length){
+    var cur=stack[stack.length-1],cx=cur[0],cy=cur[1],opts=[];
+    dirs.forEach(function(d){
+      var nx=cx+d[0],ny=cy+d[1];
+      if(nx>0&&ny>0&&nx<SIZE-1&&ny<SIZE-1&&g[ny][nx]===1)opts.push(d);
+    });
+    if(!opts.length){stack.pop();continue;}
+    var d=pick(opts);
+    g[cy+d[1]/2][cx+d[0]/2]=0;g[cy+d[1]][cx+d[0]]=0;
+    stack.push([cx+d[0],cy+d[1]]);
+  }
+  // knock down some walls to make loops
+  for(var i=0;i<14;i++){
+    x=irand(1,SIZE-2);y=irand(1,SIZE-2);
+    if(g[y][x]===1&&((g[y][x-1]===0&&g[y][x+1]===0)||(g[y-1][x]===0&&g[y+1][x]===0)))g[y][x]=0;
+  }
+  S.grid=g;S.explored={};
+  S.player.x=1;S.player.y=1;S.prevPos={x:1,y:1};
+  var dist=bfsDist(1,1);
+  // stairs = far by path AND by straight-line distance (not just behind a wall near spawn)
+  var best={x:11,y:11},bd=-1;
+  for(y=0;y<SIZE;y++)for(x=0;x<SIZE;x++){
+    if(g[y][x]!==0)continue;
+    var score=(dist[key(x,y)]||0)+Math.abs(x-1)+Math.abs(y-1);
+    if(score>bd){bd=score;best={x:x,y:y};}
+  }
+  S.stairs=best;
+  S.bossAlive=(f%5===0);
+  S.enemies=[];S.chests=[];S.floorPotions=[];
+  var used={};used[key(1,1)]=1;used[key(best.x,best.y)]=1;
+  function freeTile(minDist){
+    for(var t=0;t<200;t++){
+      var tx=irand(1,SIZE-2),ty=irand(1,SIZE-2);
+      if(g[ty][tx]!==0||used[key(tx,ty)])continue;
+      if((dist[key(tx,ty)]||0)<minDist)continue;
+      used[key(tx,ty)]=1;return{x:tx,y:ty};
+    }
+    return null;
+  }
+  S.merchant=freeTile(3);
+  if(S.bossAlive){
+    // boss guards the stairs: adjacent floor tile if possible
+    var adj=[[1,0],[-1,0],[0,1],[0,-1]].map(function(d){return{x:best.x+d[0],y:best.y+d[1]};})
+      .filter(function(t){return t.x>0&&t.y>0&&t.x<SIZE-1&&t.y<SIZE-1&&g[t.y][t.x]===0&&!used[key(t.x,t.y)];});
+    var bt=adj.length?pick(adj):freeTile(8);
+    if(bt){used[key(bt.x,bt.y)]=1;S.enemies.push(makeEnemy(bt.x,bt.y,{boss:true}));}
+  }
+  var nEnemies=S.bossAlive?3:Math.min(4+f,10);
+  for(i=0;i<nEnemies;i++){
+    var t=freeTile(5);if(!t)break;
+    S.enemies.push(makeEnemy(t.x,t.y,{elite:Math.random()<0.12}));
+  }
+  for(i=0;i<2;i++){var c=freeTile(4);if(c)S.chests.push(c);}
+  if(Math.random()<0.75){var fp=freeTile(3);if(fp)S.floorPotions.push(fp);}
+  // merchant stock: prices scale with depth, equipment is re-rolled per floor
+  S.shop={
+    potions:3,potionPrice:24+(f-1)*4,
+    rested:false,restPrice:40+(f-1)*10,
+    trained:false,trainPrice:80+(f-1)*18,
+    items:[],skills:[]
+  };
+  for(i=0;i<3;i++){
+    var shopItem=makeItem(4+S.player.luck*4);
+    S.shop.items.push({item:shopItem,price:[50,95,175,330][shopItem.rarityIdx]+(f-1)*14,sold:false});
+  }
+  for(i=0;i<2;i++){
+    var shopSkill=makeSkill(0);
+    S.shop.skills.push({skill:shopSkill,price:skillPrice(shopSkill),sold:false});
+  }
+  updateExplored();
+}
+function bfsDist(sx,sy){
+  var dist={},q=[[sx,sy]];dist[key(sx,sy)]=0;
+  while(q.length){
+    var cur=q.shift(),cx=cur[0],cy=cur[1];
+    [[1,0],[-1,0],[0,1],[0,-1]].forEach(function(d){
+      var nx=cx+d[0],ny=cy+d[1];
+      if(nx<0||ny<0||nx>=SIZE||ny>=SIZE)return;
+      if(S.grid[ny][nx]!==0||dist[key(nx,ny)]!==undefined)return;
+      dist[key(nx,ny)]=dist[key(cx,cy)]+1;q.push([nx,ny]);
+    });
+  }
+  return dist;
+}
+function updateExplored(){
+  var p=S.player;
+  for(var y=0;y<SIZE;y++)for(var x=0;x<SIZE;x++){
+    var dx=x-p.x,dy=y-p.y;
+    if(dx*dx+dy*dy<=11)S.explored[key(x,y)]=true;
+  }
+}
+function isVisible(x,y){
+  var dx=x-S.player.x,dy=y-S.player.y;
+  return dx*dx+dy*dy<=11;
+}
+
+/* ================= ENEMIES ================= */
+var enemySeq=0;
+function makeEnemy(x,y,opts){
+  opts=opts||{};
+  var f=S.floor;
+  var sp;
+  if(opts.mimic)sp=SPECIES.filter(function(s){return s.id==="mimic";})[0];
+  else{
+    var pool=SPECIES.filter(function(s){return s.minF<=f;});
+    sp=pick(pool); // uniform random, Infinity Lecture style
+  }
+  var trait=pick(TRAITS); // uniform random
+  var fm=f-1;
+  var hp=28*(1+fm*0.22)*(opts.boss?Math.min(sp.hp,1.3):sp.hp);
+  var atk=8.5*(1+fm*0.13)*sp.atk;
+  var def=sp.def+f*0.35;
+  var spd=sp.spd+Math.floor(f/4);
+  var dodge=sp.dodge;
+  if(trait.id==="swift")spd+=4;
+  if(trait.id==="shell")def+=3+f*0.3;
+  if(trait.id==="ghost")dodge+=16;
+  if(trait.id==="berserk")atk*=1.1;
+  var mult=1;
+  if(opts.elite)mult=1.65;
+  if(opts.boss)mult=2.3;
+  hp*=mult;atk*=(opts.boss?1.25:opts.elite?1.2:1);
+  if(opts.boss)def+=2;
+  var diffMult=S.difficulty?S.difficulty.mult:1;
+  hp*=diffMult;atk*=diffMult;def*=diffMult;
+  var name;
+  if(opts.boss)name=BOSS_NAMES[Math.floor(f/5-1)%BOSS_NAMES.length];
+  else name=(opts.elite?"エリート・":"")+trait.name+"の"+sp.name;
+  return {
+    id:++enemySeq,x:x,y:y,species:sp,trait:trait,
+    elite:!!opts.elite,boss:!!opts.boss,
+    name:name,glyph:opts.boss?"王":sp.glyph,color:sp.color,
+    hp:Math.round(hp),maxHp:Math.round(hp),
+    atk:atk,def:def,spd:spd,dodge:dodge,
+    xp:Math.round((13+f*6)*(opts.boss?6:opts.elite?2.2:1)),
+    gold:Math.round(irand(6,14)*(1+fm*0.25)*(opts.boss?8:opts.elite?3:1)),
+    cooldown:0
+  };
+}
+function enemyAt(x,y){
+  for(var i=0;i<S.enemies.length;i++)if(S.enemies[i].x===x&&S.enemies[i].y===y)return S.enemies[i];
+  return null;
+}
+
+/* ================= ITEMS ================= */
+function rollRarity(bonus){
+  var r=Math.random()*100-(bonus||0);
+  if(r<4)return 3; if(r<17)return 2; if(r<45)return 1; return 0;
+}
+function makeItem(bonus){
+  var f=S.floor,ri=rollRarity(bonus),rar=RARITIES[ri];
+  var slot=pick(["weapon","armor","charm"]);
+  var tier=clamp(Math.floor((f-1)/3)+ (ri>=2?1:0),0,7);
+  var names=slot==="weapon"?WEAPON_NAMES:slot==="armor"?ARMOR_NAMES:CHARM_NAMES;
+  var st={};
+  if(slot==="weapon")st.atk=Math.round((3+f*1.15+rand(0,2))*rar.mult);
+  if(slot==="armor"){st.def=Math.round((2+f*0.65+rand(0,1.5))*rar.mult);st.hp=Math.round((4+f*2.2)*rar.mult);}
+  if(slot==="charm"){
+    var main=pick(["crit","spd","lifesteal","hp","atk"]);
+    if(main==="crit")st.crit=Math.round((3+f*0.5)*rar.mult);
+    if(main==="spd")st.spd=Math.round((2+f*0.3)*rar.mult);
+    if(main==="lifesteal")st.lifesteal=Math.round((3+f*0.4)*rar.mult);
+    if(main==="hp")st.hp=Math.round((8+f*3)*rar.mult);
+    if(main==="atk")st.atk=Math.round((2+f*0.7)*rar.mult);
+  }
+  var affixName="";
+  if(ri>=1&&Math.random()<0.75){
+    var af=pick(AFFIXES);
+    st[af.stat]=(st[af.stat]||0)+af.val(f);
+    affixName=af.name;
+  }
+  return {slot:slot,name:rar.name+affixName+names[tier],rarity:rar.id,rarityIdx:ri,stats:st};
+}
+var STAT_LABEL={atk:"攻撃",def:"防御",hp:"最大HP",spd:"素早さ",crit:"会心%",lifesteal:"吸血%"};
+function itemStatsText(it){
+  return Object.keys(it.stats).map(function(k){
+    return STAT_LABEL[k]+"+"+it.stats[k];
+  }).join(" / ");
+}
+var SLOT_LABEL={weapon:"武器",armor:"防具",charm:"装飾"};
+/* ================= SKILLS ================= */
+function skillGrade(q){
+  if(q>=0.85)return "S"; if(q>=0.68)return "A"; if(q>=0.5)return "B"; if(q>=0.32)return "C"; return "D";
+}
+function makeSkill(bonus){
+  var type=pick(SKILL_TYPES); // uniform random
+  var bias=clamp(Math.min(0.18,(S.floor-1)*0.015)+(bonus||0)+S.player.luck*0.02,0,0.35);
+  var params={},qSum=0;
+  type.rolls.forEach(function(r){
+    var t=Math.pow(Math.random(),1-bias); // deeper floor / better source = skewed high
+    qSum+=t;
+    var v=r[3] ? r[2]-(r[2]-r[1])*t : r[1]+(r[2]-r[1])*t;
+    params[r[0]]=Math.round(v);
+  });
+  var quality=qSum/type.rolls.length;
+  var sk={typeId:type.id,name:type.name,mp:type.mp,params:params,quality:quality,grade:skillGrade(quality)};
+  sk.summary=skillSummary(sk);
+  return sk;
+}
+function skillSummary(sk){
+  var p=sk.params;
+  switch(sk.typeId){
+    case "power":    return "威力"+p.power+"%・会心+"+p.crit+"%";
+    case "double":   return "威力"+p.power+"%×2回・会心+"+p.crit+"%";
+    case "drain":    return "威力"+p.power+"%・与ダメージの"+p.drain+"%吸収";
+    case "flame":    return "威力"+p.power+"%（防御半減）・炎上 攻撃力の"+p.burnRate+"%/ターン×"+p.burnTurns;
+    case "frost":    return "威力"+p.power+"%・"+p.freeze+"%で敵を凍結（1ターン行動不能）";
+    case "thunder":  return "威力"+p.power+"%（防御軽減）・会心+"+p.crit+"%";
+    case "poison":   return "威力"+p.power+"%・毒 攻撃力の"+p.poisonRate+"%/ターン×"+p.poisonTurns;
+    case "critslash":return "威力"+p.power+"%・会心+"+p.crit+"%";
+    case "manadrain":return "威力"+p.power+"%・MP+"+p.mpRestore+"回復";
+    case "berserk":  return "威力"+p.power+"%・反動 最大HPの"+p.selfDamage+"%";
+    case "heal":     return "最大HPの"+p.heal+"%回復";
+    case "barrier":  return "最大HPの"+p.shield+"%の障壁を張る";
+  }
+  return "";
+}
+function skillPrice(sk){
+  return Math.round((38+sk.mp*7)*(0.72+sk.quality*0.95)+(S.floor-1)*12);
+}
+function skillNameHTML(sk){
+  return sk.name+'<span class="grade grade-'+sk.grade+'">'+sk.grade+"</span>";
+}
+
+
+/* ================= LOG / RENDER ================= */
+function addLog(msg,cls){
+  S.log.push({msg:msg,cls:cls||""});
+  if(S.log.length>40)S.log.shift();
+  renderLog();
+}
+function renderLog(){
+  $("log").innerHTML=S.log.slice().reverse().map(function(l){
+    return '<li class="'+l.cls+'">'+l.msg+"</li>";
+  }).join("");
+}
+function render(){
+  var p=S.player,st=stats();
+  p.hp=clamp(p.hp,0,st.maxHp);p.mp=clamp(p.mp,0,p.maxMp);
+  $("hudFloor").textContent=S.floor+"F";
+  $("hpText").textContent=Math.ceil(p.hp)+" / "+st.maxHp;
+  var hpPct=st.maxHp?clamp(p.hp/st.maxHp*100,0,100):0;
+  $("hpBar").querySelector("i").style.width=hpPct+"%";
+  $("hpBar").className="bar hp"+(hpPct<=30?" low":"");
+  $("mpText").textContent=Math.floor(p.mp)+" / "+p.maxMp;
+  $("mpFill").style.width=clamp(p.mp/p.maxMp*100,0,100)+"%";
+  $("lvText").textContent="Lv."+p.lvl;
+  $("xpText").textContent=p.xp+" / "+p.xpNext;
+  $("xpFill").style.width=clamp(p.xp/p.xpNext*100,0,100)+"%";
+  $("hudDiff").textContent=S.difficulty.name+" ×"+S.difficulty.mult;
+  $("hudDiff").style.color=S.difficulty.color;
+  $("hudPotions").textContent=S.potions;
+  $("hudGold").textContent=S.gold;
+  $("hudKills").textContent=S.kills;
+  $("bossTag").hidden=!S.bossAlive;
+  $("objective").textContent=S.bossAlive
+    ? "ボスを倒して階段の封印を解け"
+    : (S.floor%5===4?"次のフロアはボス階。備えよう":"階段（>）を探して深く潜ろう");
+  // stats
+  var cells=[["攻撃",st.atk],["防御",st.def],["素早さ",st.spd],["会心",st.crit+"%"],
+             ["回避",st.dodge+"%"],["吸血",st.lifesteal+"%"],["棘",p.thorns],["再生",p.regen]];
+  $("statGrid").innerHTML=cells.map(function(c){
+    return '<div class="st"><b>'+c[1]+"</b><span>"+c[0]+"</span></div>";
+  }).join("");
+  $("skillCount").textContent="（"+p.skills.length+" / 2）";
+  $("skillList").innerHTML=[0,1].map(function(i){
+    var sk=p.skills[i];
+    if(!sk)return '<li class="empty"><span class="slot">スキル'+(i+1)+'</span><span class="nm">空きスロット'+
+      '<span class="st2">敵・宝箱・商人から入手できる</span></span></li>';
+    return '<li><span class="slot">スキル'+(i+1)+'</span><span class="nm">'+skillNameHTML(sk)+
+      '<span class="st2">MP'+sk.mp+" ／ "+sk.summary+"</span></span></li>";
+  }).join("");
+  $("equipList").innerHTML=["weapon","armor","charm"].map(function(slot){
+    var it=p.equip[slot];
+    return '<li><span class="slot">'+SLOT_LABEL[slot]+'</span><span class="nm r-'+it.rarity+'">'+it.name+
+      '<span class="st2">'+itemStatsText(it)+"</span></span></li>";
+  }).join("");
+  renderMap();
+}
+function renderMap(){
+  var html="";
+  for(var y=0;y<SIZE;y++)for(var x=0;x<SIZE;x++){
+    var seen=S.explored[key(x,y)],vis=isVisible(x,y);
+    var cls="tile",glyph="";
+    if(!seen){cls+=" unseen";}
+    else{
+      if(S.grid[y][x]===1)cls+=" wall"+(vis?"":" seen");
+      else{
+        if(!vis)cls+=" seen";
+        if(x===S.stairs.x&&y===S.stairs.y){
+          cls+=" stairs"+(S.bossAlive?" locked":"");
+          glyph=S.bossAlive?"封":">";
+        }
+        if(vis){
+          if(S.merchant&&x===S.merchant.x&&y===S.merchant.y){cls+=" merchant";glyph="商";}
+          var chest=S.chests.some(function(c){return c.x===x&&c.y===y;});
+          var pot=S.floorPotions.some(function(c){return c.x===x&&c.y===y;});
+          var en=enemyAt(x,y);
+          if(chest){cls+=" chest";glyph="箱";}
+          if(pot){cls+=" potion";glyph="薬";}
+          if(en){
+            cls+=" enemy"+(en.boss?" boss":en.elite?" elite":"");
+            glyph=en.glyph;
+          }
+          if(x===S.player.x&&y===S.player.y){cls+=" player";glyph="@";}
+        }
+      }
+    }
+    var style="";
+    if(vis){var e2=enemyAt(x,y);if(e2&&!(x===S.player.x&&y===S.player.y))style=' style="color:'+e2.color+'"';}
+    html+='<div class="'+cls+'" data-x="'+x+'" data-y="'+y+'"'+style+">"+glyph+"</div>";
+  }
+  $("map").innerHTML=html;
+}
+
+/* ================= MODALS ================= */
+function showModal(html){$("modalCard").innerHTML=html;$("overlay").hidden=false;}
+function hideModal(){$("overlay").hidden=true;}
+function cmdDotsHTML(){
+  var html="";
+  for(var i=0;i<CMD_SEQ.length;i++)
+    html+='<span class="'+(i<cmdProgress?"on":"")+'">●</span>';
+  return html;
+}
+function updateCmdDots(){
+  var el=$("cmdDots");if(el)el.innerHTML=cmdDotsHTML();
+}
+function feedCommand(token){
+  if(infinityUnlocked||S.mode!=="title")return;
+  var expected=CMD_SEQ[cmdProgress];
+  // keyboard "A" doubles as left (WASD) and as the A button; expected token decides
+  var match=(token===expected)||(token==="a"&&expected==="left");
+  if(match){
+    cmdProgress++;
+    beep(440+cmdProgress*45,0.06,"square",0.03);
+    if(cmdProgress>=CMD_SEQ.length){
+      infinityUnlocked=true;cmdProgress=0;
+      SFX.levelup();
+      showTitle(true);
+      return;
+    }
+  }else{
+    cmdProgress=(token===CMD_SEQ[0])?1:0;
+  }
+  updateCmdDots();
+}
+function showTitle(justUnlocked){
+  S.mode="title";
+  cmdProgress=0;
+  var diffIds=["normal","hard","hell"];
+  if(infinityUnlocked)diffIds.push("infinity");
+  var diffCards=diffIds.map(function(id){
+    var d=DIFFICULTIES[id];
+    return '<button class="choice diff-card'+(id==="infinity"?" infinity":"")+'" data-action="start" data-diff="'+id+'">'+
+      '<span class="diff-mult" style="color:'+d.color+'">×'+d.mult+"</span>"+
+      '<b style="color:'+d.color+'">'+(id==="infinity"?"∞ ":"")+d.name+"</b>"+
+      "<span>"+d.desc+"</span></button>";
+  }).join("");
+  var cmdArea=infinityUnlocked?"":
+    '<div class="cmdhint">……難易度は本当に3つだけ？<br>'+
+    "↑↑↓↓←→←→？？　昔ながらの隠しコマンドが効くかもしれない。</div>"+
+    '<div class="cmdpad" aria-label="隠しコマンド入力">'+
+    '<button data-cmd="up" aria-label="上">↑</button>'+
+    '<button data-cmd="down" aria-label="下">↓</button>'+
+    '<button data-cmd="left" aria-label="左">←</button>'+
+    '<button data-cmd="right" aria-label="右">→</button>'+
+    '<button data-cmd="b" aria-label="Bボタン">B</button>'+
+    '<button data-cmd="a" aria-label="Aボタン">A</button>'+
+    "</div>"+
+    '<div class="cmddots" id="cmdDots">'+cmdDotsHTML()+"</div>";
+  showModal(
+    '<h1 class="dot">DATA <span class="accent">DUNGEON</span></h1>'+
+    "<p>毎回形が変わる13×13のフロアを潜る、ターン制ダンジョン探索RPG。"+
+    "敵は<b>種族 × 特性</b>の一様ランダム生成。何が出るかは、ぶつかるまで分からない。</p>"+
+    (justUnlocked?'<div class="unlock-banner">∞ 隠し難易度「インフィニティ」が解放された！</div>':"")+
+    '<div class="shop-sec">難易度を選んで潜る（敵のHP・攻撃・防御に倍率）</div>'+
+    '<div class="choices">'+diffCards+"</div>"+
+    cmdArea+
+    '<ul class="howto">'+
+    "<li><b>移動</b>：矢印キー / WASD / 十字ボタン / 隣のマスをタップ。敵にぶつかると戦闘開始。敵も近づくと追ってくる。</li>"+
+    "<li><b>戦闘</b>：攻撃・スキル・防御・回復薬・逃げる。MPは歩くと少しずつ回復する。</li>"+
+    "<li><b>スキル</b>：最初は何も持っていない。最大2つまで保持でき、敵・宝箱・商人から入手する。効果値は入手ごとに変わる（グレードD〜S）ので、良いロールを厳選しよう。3つ目が来たら、既存と入れ替えるか捨てるか選ぶ。</li>"+
+    "<li><b>装備</b>：敵や宝箱から落ちる。今の装備と比較して付け替えよう。不要な装備は分解して金貨にできる。</li>"+
+    "<li><b>商人</b>：各フロアにいる商人（商）にぶつかると買い物できる。ただし話しかけられるのは各フロアで1回だけ。店を出ると商人は去ってしまうので、買い物はまとめて済ませよう。金貨で回復薬・休憩・スキル・装備・鍛錬を買える。品揃えと値段はフロアごとに変わる。</li>"+
+    "<li><b>成長</b>：レベルアップで3択の強化。5Fごとにボスが階段を封印している。</li>"+
+    "<li><b>難易度</b>：ノーマル（×1）／ハード（×1.5）／ヘル（×2）。倍率は敵のHP・攻撃・防御にかかる。経験値や金貨は変わらない。</li>"+
+    "</ul>"
+  );
+}
+function showHelp(){
+  var back=S.mode;
+  S.mode="modal";
+  showModal(
+    "<h2>遊び方</h2>"+
+    '<ul class="howto">'+
+    "<li><b>目的</b>：階段（&gt;）から降りて、できるだけ深く潜る。死んだら最初から。</li>"+
+    "<li><b>難易度</b>：開始時にノーマル（×1）／ハード（×1.5）／ヘル（×2）を選ぶ。倍率は敵のHP・攻撃・防御にかかり、経験値や金貨は変わらない。……難易度選択画面には、昔ながらの隠しコマンドが仕込まれているらしい。</li>"+
+    "<li><b>移動</b>：矢印 / WASD / 十字ボタン / 隣マスタップ。待機は「.」キーか待機ボタン。</li>"+
+    "<li><b>視界</b>：周囲だけ見える。通った場所はうっすら残る。</li>"+
+    "<li><b>戦闘</b>：数字キー1〜6でも選べる（攻撃／スキル1／スキル2／防御／回復薬／逃げる）。防御は被ダメージ半減＋MP回復。逃走は素早さ勝負、ボスからは逃げられない。</li>"+
+    "<li><b>スキル</b>：最大2つまで保持。最初は空で、敵ドロップ・宝箱・商人から入手する。同じスキルでも効果値に幅があり、グレード（D〜S）でロールの良さが分かる。深いフロアや強い敵ほど良いロールが出やすい。枠が埋まっているときに新しいスキルが来たら、入れ替えるか捨てるか選ぶ。</li>"+
+    "<li><b>特性</b>：疾風は2回攻撃、猛毒は毒、吸血は回復、狂戦士は瀕死で凶暴化、爆発は倒すと巻き添え…敵の特性を見て戦い方を変えよう。</li>"+
+    "<li><b>回復</b>：回復薬（Qキー）、レベルアップ、階段を降りたとき少し回復。</li>"+
+    "<li><b>金貨・商人</b>：敵・宝箱・装備の分解で得た金貨は、各フロアの商人（商）で使える。話しかけられるのは各フロアで1回だけで、店を出ると商人は去る。回復薬（残り3個）、休憩でHP・MP全回復（1回）、スキル2点、装備3点、永続の鍛錬（1つだけ）が買える。深いフロアほど値段は上がる。</li>"+
+    "</ul>"+
+    '<button class="bigbtn" data-action="close-help" data-back="'+back+'">戻る</button>'
+  );
+}
+function processPending(){
+  if(S.pending.length===0){
+    if(S.returnToShop){S.returnToShop=false;render();openShop();return;}
+    S.mode="explore";hideModal();render();return;
+  }
+  var ev=S.pending.shift();
+  S.mode="modal";
+  if(ev.type==="levelup")showLevelUp();
+  else if(ev.type==="loot")showLoot(ev.item);
+  else if(ev.type==="skill"){S.currentSkillOffer=ev.offer;showSkillOffer();}
+}
+function showLevelUp(){
+  var pool=PERKS.slice(),choices=[];
+  while(choices.length<3&&pool.length){
+    choices.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+  }
+  S.currentChoices=choices;
+  SFX.levelup();
+  showModal(
+    '<h2 class="dot">LEVEL UP! <span style="color:var(--accent)">Lv.'+S.player.lvl+"</span></h2>"+
+    "<p>強化を1つ選ぼう。</p>"+
+    '<div class="choices">'+choices.map(function(c,i){
+      return '<button class="choice" data-action="perk" data-idx="'+i+'"><b>'+c.name+"</b><span>"+c.desc+"</span></button>";
+    }).join("")+"</div>"
+  );
+}
+function showLoot(item){
+  S.currentLoot=item;
+  var cur=S.player.equip[item.slot];
+  var keys={};
+  Object.keys(cur.stats).forEach(function(k){keys[k]=1;});
+  Object.keys(item.stats).forEach(function(k){keys[k]=1;});
+  var diffs=Object.keys(keys).map(function(k){
+    var d=(item.stats[k]||0)-(cur.stats[k]||0);
+    if(d===0)return "";
+    return '<div>'+STAT_LABEL[k]+' <span class="'+(d>0?"diff-up":"diff-down")+'">'+(d>0?"+":"")+d+"</span></div>";
+  }).join("");
+  showModal(
+    "<h2>"+SLOT_LABEL[item.slot]+"を手に入れた</h2>"+
+    '<div class="vs">'+
+      '<div class="box"><h3>今の装備</h3><b class="r-'+cur.rarity+'">'+cur.name+"</b><div>"+itemStatsText(cur)+"</div></div>"+
+      '<div class="arrow">→</div>'+
+      '<div class="box"><h3>新しい装備</h3><b class="r-'+item.rarity+'">'+item.name+"</b><div>"+itemStatsText(item)+"</div>"+
+      (diffs?'<div style="margin-top:.4rem">'+diffs+"</div>":"")+"</div>"+
+    "</div>"+
+    '<button class="bigbtn" data-action="equip">付け替える</button>'+
+    '<button class="ghostbtn" data-action="salvage">分解して金貨にする（+'+RARITIES[item.rarityIdx||0].salvage+"G）</button>"
+  );
+}
+
+function showSkillOffer(){
+  var offer=S.currentSkillOffer,sk=offer.skill,cur=S.player.skills;
+  var html="<h2>"+(offer.price?"商人のスキル":"スキルを手に入れた")+"</h2>"+
+    "<p>スキルは<b>最大2つ</b>まで保持できる（現在 "+cur.length+" / 2）。"+
+    (cur.length>=2?"枠が埋まっているので、入れ替えるか捨てるか選ぼう。":"")+"</p>"+
+    '<div class="skill-new"><b>'+skillNameHTML(sk)+"</b>"+
+    "<span>MP"+sk.mp+" ／ "+sk.summary+"</span></div>";
+  if(cur.length<2){
+    html+='<button class="bigbtn" data-action="skill-learn">'+
+      (offer.price?offer.price+"Gで覚える":"覚える")+"（"+(cur.length+1)+" / 2）</button>";
+  }else{
+    html+='<div class="choices">'+cur.map(function(c,i){
+      return '<button class="choice" data-action="skill-replace" data-idx="'+i+'">'+
+        "<b>「"+c.name+"」と入れ替える</b>"+
+        "<span>現在："+skillNameHTML(c)+" ／ MP"+c.mp+" ／ "+c.summary+"</span></button>";
+    }).join("")+"</div>";
+    if(offer.price)html+="<p>入れ替えると "+offer.price+"G かかる。</p>";
+  }
+  html+='<button class="ghostbtn" data-action="skill-discard">'+
+    (offer.price?"購入を見送る（金貨は減らない）":"捨てる")+"</button>";
+  showModal(html);
+}
+function acceptSkill(replaceIdx){
+  var offer=S.currentSkillOffer;if(!offer)return;
+  if(offer.price){
+    if(!spend(offer.price))return;
+    if(offer.entry)offer.entry.sold=true;
+  }
+  if(replaceIdx>=0){
+    var old=S.player.skills[replaceIdx];
+    S.player.skills[replaceIdx]=offer.skill;
+    addLog("「"+old.name+"」を忘れて「"+offer.skill.name+"」（"+offer.skill.grade+"）を覚えた。"+
+      (offer.price?"（残り金 "+S.gold+"G）":""),"good");
+  }else{
+    S.player.skills.push(offer.skill);
+    addLog("スキル「"+offer.skill.name+"」（"+offer.skill.grade+"）を覚えた。（"+
+      S.player.skills.length+" / 2）"+(offer.price?"（残り金 "+S.gold+"G）":""),"good");
+  }
+  S.currentSkillOffer=null;
+  SFX.levelup();render();
+  processPending();
+}
+function discardSkill(){
+  var offer=S.currentSkillOffer;if(!offer)return;
+  addLog(offer.price
+    ? "「"+offer.skill.name+"」の購入を見送った。"
+    : "「"+offer.skill.name+"」（"+offer.skill.grade+"）を捨てた。");
+  S.currentSkillOffer=null;
+  processPending();
+}
+/* ================= SHOP ================= */
+function spend(price){
+  if(S.gold<price)return false;
+  S.gold-=price;return true;
+}
+function openShop(){S.mode="modal";S.shopOpen=true;showShop();}
+function closeShop(){
+  S.shopOpen=false;
+  var hadMerchant=!!S.merchant;
+  S.merchant=null; // one conversation per floor: merchant leaves and the tile opens up
+  hideModal();S.mode="explore";
+  if(hadMerchant)addLog("商人は去っていった。このフロアではもう会えない。","sys");
+  render();
+}
+function priceTag(price){
+  return '<span class="price'+(S.gold<price?" cant":"")+'">'+price+"G</span>";
+}
+function showShop(){
+  var p=S.player,st=stats(),shop=S.shop;
+  var full=p.hp>=st.maxHp&&p.mp>=p.maxMp;
+  showModal(
+    "<h2>商人</h2>"+
+    "<p>「いらっしゃい。金貨と引き換えに、生き延びる手段を売ろう。」<br>"+
+    "所持金 <b>"+S.gold+"G</b> ／ 回復薬 ×"+S.potions+
+    " ／ HP "+Math.ceil(p.hp)+" / "+st.maxHp+" ／ MP "+Math.floor(p.mp)+" / "+p.maxMp+
+    "<br><b>買い物はこのフロアで1回だけ。</b>店を出ると商人は去ってしまうので、必要なものはまとめて買おう。</p>"+
+    '<div class="shop-sec">消耗品・休憩</div><div class="choices">'+
+    '<button class="choice" data-action="buy-potion"'+(shop.potions<=0||S.gold<shop.potionPrice?" disabled":"")+">"+
+      "<b>回復薬</b>"+priceTag(shop.potionPrice)+
+      "<span>HPを40%回復する。残り "+shop.potions+" 個（所持 "+S.potions+" 個）</span></button>"+
+    '<button class="choice" data-action="buy-rest"'+(shop.rested||full||S.gold<shop.restPrice?" disabled":"")+">"+
+      "<b>休憩</b>"+priceTag(shop.restPrice)+
+      "<span>"+(shop.rested?"このフロアではもう休んだ。":"HPとMPを全回復する。このフロアで1回だけ。")+"</span></button>"+
+    "</div>"+
+    '<div class="shop-sec">スキル（最大2つ保持・現在 '+p.skills.length+' / 2）</div><div class="choices">'+
+    shop.skills.map(function(entry,i){
+      var sk=entry.skill;
+      return '<button class="choice" data-action="buy-skill" data-idx="'+i+'"'+(entry.sold||S.gold<entry.price?" disabled":"")+">"+
+        "<b>"+skillNameHTML(sk)+"</b>"+priceTag(entry.price)+
+        "<span>MP"+sk.mp+" ／ "+sk.summary+(entry.sold?" ／ 売り切れ":"")+"</span></button>";
+    }).join("")+
+    "</div>"+
+    (p.skills.length>=2?"<p>枠が埋まっている。買うときに入れ替えるか選べる（見送れば金貨は減らない）。</p>":"")+
+    '<div class="shop-sec">装備（このフロアの品揃え）</div><div class="choices">'+
+    shop.items.map(function(entry,i){
+      var it=entry.item;
+      return '<button class="choice" data-action="buy-item" data-idx="'+i+'"'+(entry.sold||S.gold<entry.price?" disabled":"")+">"+
+        '<b class="r-'+it.rarity+'">'+it.name+"</b>"+priceTag(entry.price)+
+        "<span>"+SLOT_LABEL[it.slot]+" ／ "+itemStatsText(it)+(entry.sold?" ／ 売り切れ":"")+"</span></button>";
+    }).join("")+
+    "</div>"+
+    '<div class="shop-sec">鍛錬（このフロアで1つだけ・永続）</div><div class="choices">'+
+    [["atk","攻撃力 +1"],["def","防御力 +1"],["hp","最大HP +10（HPも10回復）"]].map(function(t){
+      return '<button class="choice" data-action="buy-train" data-stat="'+t[0]+'"'+(shop.trained||S.gold<shop.trainPrice?" disabled":"")+">"+
+        "<b>"+t[1]+"</b>"+priceTag(shop.trainPrice)+
+        "<span>"+(shop.trained?"このフロアの鍛錬は済んでいる。":"装備とは別に、素の能力が上がる。")+"</span></button>";
+    }).join("")+
+    "</div>"+
+    '<button class="ghostbtn" data-action="close-shop">店を出る（商人は去る）</button>'
+  );
+}
+function showStairs(){
+  S.mode="modal";
+  showModal(
+    "<h2>階段を見つけた</h2>"+
+    "<p>下のフロアへ降りる？ 降りるとHPとMPが少し回復する。"+
+    ( (S.floor+1)%5===0 ? "<br><b style='color:var(--red)'>次のフロアにはボスの気配がする…</b>" : "")+"</p>"+
+    '<button class="bigbtn" data-action="descend">'+(S.floor+1)+'Fへ降りる</button>'+
+    '<button class="ghostbtn" data-action="stay">まだ探索する</button>'
+  );
+}
+function gameOver(cause){
+  S.mode="over";S.battle=null;
+  $("battleOverlay").hidden=true;
+  SFX.die();
+  showModal(
+    '<h1 class="dot" style="color:var(--red)">YOU DIED</h1>'+
+    "<p>"+cause+"<br>難易度：<b style='color:"+S.difficulty.color+"'>"+S.difficulty.name+
+    "（敵ステータス×"+S.difficulty.mult+"）</b></p>"+
+    '<div class="resultgrid">'+
+      '<div class="rg"><b>'+S.floor+'F</b><span>到達フロア</span></div>'+
+      '<div class="rg"><b>Lv.'+S.player.lvl+'</b><span>レベル</span></div>'+
+      '<div class="rg"><b>'+S.kills+'</b><span>討伐数</span></div>'+
+      '<div class="rg"><b>'+S.gold+'G</b><span>所持金</span></div>'+
+    "</div>"+
+    '<button class="bigbtn" data-action="start" data-diff="'+S.difficulty.id+'">'+
+      S.difficulty.name+"でもう一度潜る</button>"+
+    '<button class="ghostbtn" data-action="to-title">難易度を選び直す</button>'
+  );
+  render();
+}
+
+/* ================= EXPLORATION ================= */
+function tryMove(dx,dy){
+  if(S.mode!=="explore")return;
+  var p=S.player,nx=p.x+dx,ny=p.y+dy;
+  if(nx<0||ny<0||nx>=SIZE||ny>=SIZE||S.grid[ny][nx]===1){
+    SFX.bump();
+    var m=$("map");m.classList.remove("shake");void m.offsetWidth;m.classList.add("shake");
+    return;
+  }
+  if(S.merchant&&nx===S.merchant.x&&ny===S.merchant.y){openShop();return;}
+  var en=enemyAt(nx,ny);
+  if(en){startBattle(en,true);return;}
+  if(nx===S.stairs.x&&ny===S.stairs.y&&S.bossAlive){
+    addLog("階段は封印されている。ボスを倒さなければ降りられない。","bad");
+    SFX.bump();return;
+  }
+  S.prevPos={x:p.x,y:p.y};
+  p.x=nx;p.y=ny;S.turn++;
+  SFX.step();
+  stepEffects();
+  // pickups / events on the tile
+  var ci=S.chests.findIndex(function(c){return c.x===nx&&c.y===ny;});
+  if(ci>=0){S.chests.splice(ci,1);openChest(nx,ny);render();return;}
+  var pi=S.floorPotions.findIndex(function(c){return c.x===nx&&c.y===ny;});
+  if(pi>=0){
+    S.floorPotions.splice(pi,1);S.potions++;
+    addLog("回復薬を拾った。（所持 "+S.potions+"）","good");SFX.heal();
+  }
+  if(nx===S.stairs.x&&ny===S.stairs.y){updateExplored();render();showStairs();return;}
+  enemyPhase();
+  updateExplored();render();
+}
+function stepEffects(){
+  var p=S.player;
+  if(S.turn%3===0)p.mp=clamp(p.mp+1,0,p.maxMp);
+  if(p.regen>0&&S.turn%6===0)p.hp=clamp(p.hp+p.regen,0,stats().maxHp);
+}
+function waitTurn(){
+  if(S.mode!=="explore")return;
+  S.turn++;stepEffects();
+  addLog("様子をうかがった。");
+  enemyPhase();updateExplored();render();
+}
+function enemyPhase(){
+  var p=S.player;
+  for(var i=0;i<S.enemies.length;i++){
+    var en=S.enemies[i];
+    if(en.cooldown>0){en.cooldown--;continue;}
+    var dist=Math.abs(en.x-p.x)+Math.abs(en.y-p.y);
+    var moved=false;
+    if(dist<=4&&dist>0){
+      // chase: BFS from player, step to neighbour with smaller distance
+      var dmap=bfsDist(p.x,p.y);
+      var curD=dmap[key(en.x,en.y)];
+      var opts=[[1,0],[-1,0],[0,1],[0,-1]].map(function(d){return{x:en.x+d[0],y:en.y+d[1]};})
+        .filter(function(t){
+          return t.x>=0&&t.y>=0&&t.x<SIZE&&t.y<SIZE&&S.grid[t.y][t.x]===0&&
+            (dmap[key(t.x,t.y)]!==undefined&&dmap[key(t.x,t.y)]<curD)&&
+            !enemyAt(t.x,t.y)&&!(t.x===S.stairs.x&&t.y===S.stairs.y)&&
+            !(S.merchant&&t.x===S.merchant.x&&t.y===S.merchant.y);
+        });
+      if(opts.length){
+        var t=pick(opts);en.x=t.x;en.y=t.y;moved=true;
+      }
+    }else if(Math.random()<0.25){
+      var d=pick([[1,0],[-1,0],[0,1],[0,-1]]);
+      var nx=en.x+d[0],ny=en.y+d[1];
+      if(nx>0&&ny>0&&nx<SIZE-1&&ny<SIZE-1&&S.grid[ny][nx]===0&&!enemyAt(nx,ny)&&
+         !(nx===S.stairs.x&&ny===S.stairs.y)&&!(nx===p.x&&ny===p.y)&&
+         !(S.merchant&&nx===S.merchant.x&&ny===S.merchant.y)){
+        en.x=nx;en.y=ny;moved=true;
+      }
+    }
+    if(moved&&en.x===p.x&&en.y===p.y){
+      startBattle(en,false);
+      return;
+    }
+  }
+}
+function openChest(x,y){
+  updateExplored();
+  if(Math.random()<0.08){
+    addLog("宝箱だと思ったらミミックだった！","bad");
+    var mimic=makeEnemy(x,y,{mimic:true,elite:Math.random()<0.3});
+    S.enemies.push(mimic);
+    render();
+    startBattle(mimic,false);
+    return;
+  }
+  SFX.chest();
+  var r=Math.random();
+  if(r<0.38){
+    addLog("宝箱から装備が出てきた！","gold");
+    S.pending.push({type:"loot",item:makeItem(6+S.player.luck*4)});
+    processPending();
+  }else if(r<0.56){
+    var chestSkill=makeSkill(0.05);
+    addLog("宝箱からスキル「"+chestSkill.name+"」（"+chestSkill.grade+"）が出てきた！","gold");
+    S.pending.push({type:"skill",offer:{skill:chestSkill}});
+    processPending();
+  }else if(r<0.76){
+    var g=irand(15,35)+S.floor*5;S.gold+=g;
+    addLog("宝箱から "+g+"G を手に入れた。","gold");
+    enemyPhase();render();
+  }else if(r<0.92){
+    var n=irand(1,2);S.potions+=n;
+    addLog("宝箱から回復薬を "+n+" 個手に入れた。","good");
+    enemyPhase();render();
+  }else{
+    var dmg=irand(6,10)+S.floor*2;
+    S.player.hp-=dmg;
+    addLog("罠だ！ 毒針が刺さって "+dmg+" ダメージ。","bad");
+    SFX.hurt();render();
+    if(S.player.hp<=0){gameOver("宝箱の罠で力尽きた。"+S.floor+"Fの闇に消えた。");return;}
+    enemyPhase();render();
+  }
+}
+function usePotionExplore(){
+  if(S.mode!=="explore")return;
+  var p=S.player,st=stats();
+  if(S.potions<=0){addLog("回復薬がない。","bad");return;}
+  if(p.hp>=st.maxHp){addLog("HPは満タンだ。");return;}
+  S.potions--;
+  var heal=Math.round(st.maxHp*0.4*(1+p.potionPower/100));
+  p.hp=clamp(p.hp+heal,0,st.maxHp);
+  addLog("回復薬を使った。HPが "+heal+" 回復。","good");
+  SFX.heal();S.turn++;stepEffects();
+  enemyPhase();updateExplored();render();
+}
+function descend(){
+  S.floor++;S.bestFloor=Math.max(S.bestFloor,S.floor);
+  var p=S.player,st=stats();
+  p.hp=clamp(p.hp+st.maxHp*0.15,0,st.maxHp);
+  p.mp=clamp(p.mp+p.maxMp*0.4,0,p.maxMp);
+  genFloor(S.floor);
+  S.mode="explore";hideModal();
+  SFX.stairs();
+  addLog(S.floor+"Fに降りた。"+(S.bossAlive?"ボスの気配がする…階段は封印されている。":"")+(S.merchant?" 商人（商）がいる。":""),S.bossAlive?"bad":"sys");
+  render();
+}
+
+/* ================= BATTLE ================= */
+function speciesSVG(en){
+  var c=en.color,t=en.trait.color,inner="";
+  var eyes='<circle cx="82" cy="78" r="7" fill="#141926"/><circle cx="118" cy="78" r="7" fill="#141926"/>'+
+           '<circle cx="84" cy="75" r="2.4" fill="#fff"/><circle cx="120" cy="75" r="2.4" fill="#fff"/>';
+  switch(en.species.shape){
+    case "blob":
+      inner='<path d="M100 22 C140 22 162 62 162 98 C162 128 136 142 100 142 C64 142 38 128 38 98 C38 62 60 22 100 22Z" fill="'+c+'"/>'+
+            '<ellipse cx="72" cy="58" rx="16" ry="10" fill="rgba(255,255,255,.35)"/>'+eyes+
+            '<path d="M86 104 Q100 114 114 104" stroke="#141926" stroke-width="5" fill="none" stroke-linecap="round"/>';
+      break;
+    case "bat":
+      inner='<path d="M62 70 L8 34 L26 74 L6 84 L48 104 Z" fill="'+c+'" opacity=".85"/>'+
+            '<path d="M138 70 L192 34 L174 74 L194 84 L152 104 Z" fill="'+c+'" opacity=".85"/>'+
+            '<ellipse cx="100" cy="92" rx="42" ry="50" fill="'+c+'"/>'+
+            '<path d="M72 52 L64 22 L90 40Z" fill="'+c+'"/><path d="M128 52 L136 22 L110 40Z" fill="'+c+'"/>'+eyes+
+            '<path d="M86 106 L94 106 L90 118Z" fill="#fff"/><path d="M106 106 L114 106 L110 118Z" fill="#fff"/>';
+      break;
+    case "goblin": case "orc":
+      inner='<path d="M58 66 L18 48 L44 92Z" fill="'+c+'"/><path d="M142 66 L182 48 L156 92Z" fill="'+c+'"/>'+
+            '<circle cx="100" cy="84" r="52" fill="'+c+'"/>'+eyes+
+            '<path d="M74 112 Q100 126 126 112 L118 128 L108 116 L98 130 L88 116 L80 128Z" fill="#141926"/>'+
+            (en.species.shape==="orc"?'<path d="M78 118 L86 118 L82 100Z" fill="#fff"/><path d="M114 118 L122 118 L118 100Z" fill="#fff"/>':"");
+      break;
+    case "spider":
+      inner='<g stroke="'+c+'" stroke-width="9" stroke-linecap="round" fill="none">'+
+            '<path d="M66 78 L22 44"/><path d="M60 98 L12 92"/><path d="M64 118 L24 142"/>'+
+            '<path d="M134 78 L178 44"/><path d="M140 98 L188 92"/><path d="M136 118 L176 142"/></g>'+
+            '<ellipse cx="100" cy="100" rx="46" ry="42" fill="'+c+'"/>'+
+            '<circle cx="84" cy="88" r="6" fill="#141926"/><circle cx="116" cy="88" r="6" fill="#141926"/>'+
+            '<circle cx="70" cy="104" r="4.5" fill="#141926"/><circle cx="130" cy="104" r="4.5" fill="#141926"/>'+
+            '<path d="M88 122 L96 122 L92 136Z" fill="#fff"/><path d="M104 122 L112 122 L108 136Z" fill="#fff"/>';
+      break;
+    case "skull":
+      inner='<path d="M100 18 C140 18 158 48 158 80 C158 104 146 116 134 122 L134 142 L66 142 L66 122 C54 116 42 104 42 80 C42 48 60 18 100 18Z" fill="'+c+'"/>'+
+            '<ellipse cx="76" cy="82" rx="15" ry="18" fill="#141926"/><ellipse cx="124" cy="82" rx="15" ry="18" fill="#141926"/>'+
+            '<circle cx="76" cy="84" r="4" fill="#ff6b6b"/><circle cx="124" cy="84" r="4" fill="#ff6b6b"/>'+
+            '<path d="M100 96 L92 114 L108 114Z" fill="#141926"/>'+
+            '<g stroke="#141926" stroke-width="4"><path d="M80 126 L80 140"/><path d="M94 128 L94 142"/><path d="M108 128 L108 142"/><path d="M120 126 L120 140"/></g>';
+      break;
+    case "wraith":
+      inner='<path d="M100 16 C138 16 156 48 156 84 L156 144 L134 126 L116 146 L100 128 L84 146 L66 126 L44 144 L44 84 C44 48 62 16 100 16Z" fill="'+c+'" opacity=".9"/>'+
+            '<ellipse cx="80" cy="76" rx="9" ry="14" fill="#141926"/><ellipse cx="120" cy="76" rx="9" ry="14" fill="#141926"/>'+
+            '<ellipse cx="100" cy="108" rx="10" ry="15" fill="#141926"/>';
+      break;
+    case "golem":
+      inner='<rect x="48" y="52" width="104" height="92" rx="16" fill="'+c+'"/>'+
+            '<rect x="66" y="14" width="68" height="52" rx="12" fill="'+c+'"/>'+
+            '<rect x="16" y="70" width="34" height="66" rx="14" fill="'+c+'" opacity=".8"/>'+
+            '<rect x="150" y="70" width="34" height="66" rx="14" fill="'+c+'" opacity=".8"/>'+
+            '<circle cx="84" cy="40" r="6" fill="#ffd43b"/><circle cx="116" cy="40" r="6" fill="#ffd43b"/>'+
+            '<path d="M60 96 L92 84 L104 108 L140 92" stroke="rgba(0,0,0,.35)" stroke-width="5" fill="none"/>'+
+            '<circle cx="100" cy="112" r="11" fill="#ffd43b"/>';
+      break;
+    case "mimic":
+      inner='<rect x="34" y="74" width="132" height="70" rx="10" fill="#8a5a2b"/>'+
+            '<path d="M34 78 C34 38 66 22 100 22 C134 22 166 38 166 78Z" fill="#a06a33"/>'+
+            '<rect x="34" y="70" width="132" height="14" fill="#5c3a17"/>'+
+            '<g fill="#fff"><path d="M48 84 L60 84 L54 100Z"/><path d="M72 84 L84 84 L78 100Z"/><path d="M116 84 L128 84 L122 100Z"/><path d="M140 84 L152 84 L146 100Z"/></g>'+
+            '<rect x="88" y="58" width="24" height="30" rx="5" fill="#e8b44a"/><circle cx="100" cy="70" r="5" fill="#141926"/>'+
+            '<circle cx="66" cy="52" r="6" fill="#ff6b6b"/><circle cx="134" cy="52" r="6" fill="#ff6b6b"/>';
+      break;
+    default:
+      inner='<circle cx="100" cy="86" r="56" fill="'+c+'"/>'+eyes;
+  }
+  var crown=en.boss?'<path d="M66 30 L78 6 L94 24 L106 4 L118 24 L132 8 L136 32Z" fill="#e8b44a" stroke="#b97f14" stroke-width="2"/>':"";
+  return '<svg viewBox="0 0 200 160" role="img" aria-label="'+en.name+'">'+
+    '<circle cx="100" cy="84" r="74" fill="none" stroke="'+t+'" stroke-width="3" stroke-dasharray="7 9" opacity=".75"/>'+
+    inner+crown+"</svg>";
+}
+function battleLog(msg,cls){
+  var ul=$("battleLog");
+  var li=document.createElement("li");
+  if(cls)li.className=cls;
+  li.textContent=msg;
+  ul.appendChild(li);
+  ul.scrollTop=ul.scrollHeight;
+}
+function floatNum(text,cls){
+  var el=document.createElement("div");
+  el.className="floatnum "+(cls||"");
+  el.textContent=text;
+  el.style.left=(50+rand(-14,14))+"%";
+  $("enemyStage").appendChild(el);
+  setTimeout(function(){el.remove();},900);
+}
+function renderBattle(){
+  var b=S.battle;if(!b)return;
+  var en=b.enemy,p=S.player,st=stats();
+  $("enemyName").innerHTML=en.name+
+    '<span class="trait-tag" style="color:'+en.trait.color+'">'+en.trait.name+"</span>"+
+    (en.elite?'<span class="trait-tag" style="color:var(--purple)">ELITE</span>':"")+
+    (en.boss?'<span class="trait-tag" style="color:var(--red)">BOSS</span>':"");
+  $("enemySub").textContent=en.species.name+" ／ 特性「"+en.trait.name+"」："+en.trait.desc;
+  $("enemyHpText").textContent=Math.max(0,Math.ceil(en.hp))+" / "+en.maxHp;
+  var pct=clamp(en.hp/en.maxHp*100,0,100);
+  $("enemyHpFill").style.width=pct+"%";
+  $("enemyHpBar").className="bar hp"+(pct<=30?" low":"");
+  $("battleMe").innerHTML=
+    "<span>あなた HP "+Math.ceil(p.hp)+" / "+st.maxHp+"</span>"+
+    "<span>MP "+Math.floor(p.mp)+" / "+p.maxMp+"</span>"+
+    "<span>回復薬 ×"+S.potions+"</span>"+
+    (b.shield>0?"<span>障壁 "+b.shield+"</span>":"")+
+    (b.dotTurns>0?'<span class="poison">敵'+b.dotLabel+"中（あと"+b.dotTurns+"ターン）</span>":"")+
+    (b.frozen?"<span>敵は凍結中</span>":"")+
+    (b.poison>0?'<span class="poison">毒（あと'+b.poison+"ターン）</span>":"")+
+    (b.defending?"<span>防御中</span>":"");
+  var skillBtns=[0,1].map(function(i){
+    var sk=p.skills[i],keyNo=i+2;
+    if(!sk)return '<button class="bbtn empty-slot" disabled>スキル'+(i+1)+
+      "<small>空きスロット ["+keyNo+"]</small></button>";
+    var dis=b.busy||p.mp<sk.mp||(sk.typeId==="heal"&&p.hp>=st.maxHp)||(sk.typeId==="barrier"&&b.shield>=Math.round(st.maxHp*0.6));
+    return '<button class="bbtn" data-battle="skill" data-idx="'+i+'"'+(dis?" disabled":"")+">"+
+      skillNameHTML(sk)+"<small>MP"+sk.mp+"・"+sk.summary+" ["+keyNo+"]</small></button>";
+  }).join("");
+  $("battleBtns").innerHTML=
+    '<button class="bbtn atk" data-battle="attack"'+(b.busy?" disabled":"")+">攻撃<small>通常攻撃 [1]</small></button>"+
+    skillBtns+
+    '<button class="bbtn" data-battle="defend"'+(b.busy?" disabled":"")+">防御<small>被ダメ半減・MP回復 [4]</small></button>"+
+    '<button class="bbtn" data-battle="potion"'+((b.busy||S.potions<=0||p.hp>=st.maxHp)?" disabled":"")+">回復薬<small>HP回復 ×"+S.potions+" [5]</small></button>"+
+    '<button class="bbtn" data-battle="flee"'+((b.busy||en.boss)?" disabled":"")+">逃げる<small>成功で離脱 [6]</small></button>";
+  render();
+}
+function startBattle(en,playerInitiative){
+  S.mode="battle";
+  S.battle={enemy:en,defending:false,poison:0,shield:0,dotTurns:0,dotDmg:0,dotLabel:"",frozen:false,busy:false};
+  $("enemyArt").innerHTML=speciesSVG(en);
+  $("battleLog").innerHTML="";
+  $("battleOverlay").hidden=false;
+  battleLog((en.boss?"ボス「":en.elite?"エリート「":"")+(en.boss||en.elite?en.name+"」が現れた！":en.name+"が現れた！"));
+  battleLog("特性「"+en.trait.name+"」："+en.trait.desc);
+  SFX.hit();
+  renderBattle();
+  if(!playerInitiative){
+    // ambush: enemy strikes first
+    S.battle.busy=true;renderBattle();
+    setTimeout(async function(){
+      battleLog("不意を突かれた！","bad");
+      await enemyAttackOnce();
+      if(checkPlayerDeath())return;
+      if(S.battle){S.battle.busy=false;renderBattle();}
+    },550);
+  }
+}
+function calcDamage(atk,def,mult,crit,defFactor){
+  var raw=atk*mult*rand(0.9,1.1)*(crit?1.6:1);
+  return Math.max(1,Math.round(raw-def*0.55*(defFactor===undefined?1:defFactor)));
+}
+function checkPlayerDeath(){
+  if(S.player.hp<=0){
+    var en=S.battle?S.battle.enemy:null;
+    gameOver((en?en.name+"に倒された。":"力尽きた。")+S.floor+"Fで冒険は終わった。");
+    return true;
+  }
+  return false;
+}
+async function battleAction(act,skillIdx){
+  var b=S.battle;if(!b||b.busy)return;
+  var en=b.enemy,p=S.player,st=stats();
+  b.busy=true;renderBattle();
+  if(act==="attack"||act==="skill"){
+    var sk=act==="skill"?p.skills[skillIdx]:null;
+    if(act==="skill"&&(!sk||p.mp<sk.mp||(sk.typeId==="heal"&&p.hp>=st.maxHp)||
+       (sk.typeId==="barrier"&&b.shield>=Math.round(st.maxHp*0.6)))){b.busy=false;renderBattle();return;}
+    var skillMult=sk?(1+p.skillPower/100):1;
+    if(sk&&(sk.typeId==="heal"||sk.typeId==="barrier")){
+      p.mp-=sk.mp;
+      if(sk.typeId==="heal"){
+        var healAmt=Math.round(st.maxHp*sk.params.heal/100*skillMult);
+        var beforeHp=p.hp;
+        p.hp=clamp(p.hp+healAmt,0,st.maxHp);
+        battleLog(sk.name+"！ HPが "+Math.round(p.hp-beforeHp)+" 回復した。","good");
+        floatNum("+"+Math.round(p.hp-beforeHp),"heal");SFX.heal();
+      }else{
+        var shieldAmt=Math.round(st.maxHp*sk.params.shield/100*skillMult);
+        var beforeShield=b.shield;
+        b.shield=Math.min(Math.round(st.maxHp*0.6),b.shield+shieldAmt);
+        battleLog(sk.name+"！ 障壁を "+(b.shield-beforeShield)+" 張った。（障壁 "+b.shield+"）","good");
+        floatNum("障壁 "+b.shield,"heal");SFX.heal();
+      }
+      renderBattle();
+      await delay(450);
+    }else{
+      var hits=[1.0],label="攻撃",mpCost=0,critBonus=0,drainRate=0,defFactor=1,pr=sk?sk.params:null;
+      if(sk){
+        label=sk.name;mpCost=sk.mp;
+        if(sk.typeId==="double")hits=[pr.power/100,pr.power/100];
+        else hits=[pr.power/100];
+        if(pr.crit)critBonus=pr.crit;
+        if(sk.typeId==="drain")drainRate=pr.drain/100;
+        if(sk.typeId==="flame")defFactor=0.5;
+        if(sk.typeId==="thunder")defFactor=0.35;
+      }
+      p.mp-=mpCost;
+      var landed=false;
+      for(var i=0;i<hits.length;i++){
+        if(en.hp<=0)break;
+        var dodgeChance=clamp(en.dodge+(en.spd-st.spd)*0.6,0,45);
+        if(Math.random()*100<dodgeChance){
+          battleLog(label+"！ しかし"+en.name+"はひらりと避けた。");
+          floatNum("MISS","miss");SFX.bump();
+        }else{
+          landed=true;
+          var crit=Math.random()*100<st.crit+critBonus;
+          var dmg=calcDamage(st.atk,en.def,hits[i]*skillMult,crit,defFactor);
+          en.hp-=dmg;
+          battleLog(label+"！ "+en.name+"に "+dmg+" ダメージ"+(crit?"（会心！）":"")+"。",crit?"gold":"");
+          floatNum((crit?"会心 ":"")+dmg,crit?"crit":"");
+          if(crit)SFX.crit();else SFX.hit();
+          var stage=$("enemyStage");stage.classList.remove("hit");void stage.offsetWidth;stage.classList.add("hit");
+          var healRate=st.lifesteal/100+drainRate;
+          if(healRate>0&&p.hp<st.maxHp){
+            var heal=Math.max(1,Math.round(dmg*healRate));
+            p.hp=clamp(p.hp+heal,0,st.maxHp);
+            battleLog("HPを "+heal+" 吸収した。","good");
+          }
+          if(en.trait.id==="thorns"&&en.hp>0){
+            var th=3+S.floor;p.hp-=th;
+            battleLog("棘で "+th+" ダメージを受けた。","bad");
+            floatNum("-"+th,"hurt");
+          }
+        }
+        renderBattle();
+        await delay(420);
+        if(checkPlayerDeath())return;
+      }
+      if(sk&&landed&&en.hp>0){
+        if(sk.typeId==="flame"||sk.typeId==="poison"){
+          var isFlame=sk.typeId==="flame";
+          var rate=isFlame?pr.burnRate:pr.poisonRate;
+          var turns=isFlame?pr.burnTurns:pr.poisonTurns;
+          b.dotLabel=isFlame?"炎上":"毒";
+          b.dotDmg=Math.max(b.dotDmg,Math.max(1,Math.round(st.atk*rate/100*skillMult)));
+          b.dotTurns=Math.max(b.dotTurns,turns);
+          battleLog(en.name+"は"+b.dotLabel+"状態になった！（"+b.dotDmg+"ダメージ/ターン）","good");
+          renderBattle();await delay(380);
+        }else if(sk.typeId==="frost"){
+          if(Math.random()*100<pr.freeze){
+            b.frozen=true;
+            battleLog(en.name+"は凍りついた！ 次のターン動けない。","good");
+            floatNum("凍結","heal");
+          }else{
+            battleLog("しかし凍らなかった。");
+          }
+          renderBattle();await delay(380);
+        }else if(sk.typeId==="manadrain"){
+          var beforeMp=p.mp;
+          p.mp=clamp(p.mp+pr.mpRestore,0,p.maxMp);
+          battleLog("MPを "+Math.round(p.mp-beforeMp)+" 吸い取った。","good");
+          renderBattle();await delay(380);
+        }else if(sk.typeId==="berserk"){
+          var selfDmg=Math.round(st.maxHp*pr.selfDamage/100);
+          p.hp=Math.max(1,p.hp-selfDmg);
+          battleLog("反動で "+selfDmg+" ダメージを受けた。","bad");
+          floatNum("-"+selfDmg,"hurt");SFX.hurt();
+          renderBattle();await delay(380);
+        }
+      }
+    }
+  }else if(act==="defend"){
+    b.defending=true;
+    p.mp=clamp(p.mp+3,0,p.maxMp);
+    battleLog("身を固めた。MPが3回復。");
+    SFX.step();renderBattle();
+    await delay(380);
+  }else if(act==="potion"){
+    S.potions--;
+    var heal2=Math.round(st.maxHp*0.4*(1+p.potionPower/100));
+    p.hp=clamp(p.hp+heal2,0,st.maxHp);
+    battleLog("回復薬を使った。HPが "+heal2+" 回復。","good");
+    floatNum("+"+heal2,"heal");SFX.heal();renderBattle();
+    await delay(450);
+  }else if(act==="flee"){
+    var chance=clamp(55+(st.spd-en.spd)*3,25,90);
+    if(Math.random()*100<chance){
+      battleLog("うまく逃げ切れた！","good");
+      SFX.stairs();
+      await delay(500);
+      endBattleFlee();
+      return;
+    }else{
+      battleLog("逃げられなかった！","bad");
+      SFX.bump();renderBattle();
+      await delay(420);
+    }
+  }
+  if(en.hp<=0){await victory();return;}
+  // poison tick on player
+  if(b.poison>0){
+    var pd=4+S.floor;
+    p.hp-=pd;b.poison--;
+    battleLog("毒で "+pd+" ダメージ。","bad");
+    floatNum("-"+pd,"hurt");renderBattle();
+    await delay(380);
+    if(checkPlayerDeath())return;
+  }
+  // regen perk
+  if(p.regen>0&&p.hp<st.maxHp){
+    p.hp=clamp(p.hp+p.regen,0,st.maxHp);
+  }
+  // burn / poison tick on enemy
+  if(b.dotTurns>0&&en.hp>0){
+    en.hp-=b.dotDmg;b.dotTurns--;
+    battleLog(b.dotLabel+"で"+en.name+"に "+b.dotDmg+" ダメージ。","good");
+    floatNum(b.dotDmg,"crit");renderBattle();
+    await delay(400);
+    if(en.hp<=0){await victory();return;}
+  }
+  await enemyTurn();
+  if(!S.battle)return;
+  if(checkPlayerDeath())return;
+  if(S.battle.enemy.hp<=0){await victory();return;}
+  b.defending=false;b.busy=false;
+  renderBattle();
+}
+async function enemyTurn(){
+  var b=S.battle,en=b.enemy;
+  if(b.frozen){
+    b.frozen=false;
+    battleLog(en.name+"は凍結して動けない！","good");
+    renderBattle();await delay(450);
+    return;
+  }
+  if(en.trait.id==="regen"&&en.hp<en.maxHp){
+    var rh=Math.round(en.maxHp*0.06);
+    en.hp=clamp(en.hp+rh,0,en.maxHp);
+    battleLog(en.name+"は再生してHPが "+rh+" 回復した。");
+    renderBattle();await delay(380);
+  }
+  await enemyAttackOnce();
+  if(S.player.hp<=0||en.hp<=0)return;
+  if(en.trait.id==="swift"&&Math.random()<0.28){
+    battleLog("疾風の追撃！","bad");
+    await delay(300);
+    await enemyAttackOnce();
+  }
+}
+async function enemyAttackOnce(){
+  var b=S.battle;if(!b)return;
+  var en=b.enemy,p=S.player,st=stats();
+  var dodgeChance=clamp(st.dodge+(st.spd-en.spd)*0.5,0,40);
+  if(Math.random()*100<dodgeChance){
+    battleLog(en.name+"の攻撃を避けた！","good");
+    floatNum("回避","miss");SFX.step();
+    renderBattle();await delay(400);return;
+  }
+  var atk=en.atk;
+  if(en.trait.id==="berserk")atk*=1+(1-en.hp/en.maxHp)*0.8;
+  var dmg=calcDamage(atk,st.def,1,false);
+  if(b.defending)dmg=Math.max(1,Math.round(dmg/2));
+  var absorbed=0;
+  if(b.shield>0&&dmg>0){
+    absorbed=Math.min(b.shield,dmg);
+    b.shield-=absorbed;dmg-=absorbed;
+  }
+  p.hp-=dmg;
+  battleLog(en.name+"の攻撃！ "+dmg+" ダメージを受けた。"+
+    (absorbed>0?"（障壁が "+absorbed+" 防いだ）":""),"bad");
+  floatNum(dmg>0?"-"+dmg:"障壁",dmg>0?"hurt":"heal");SFX.hurt();
+  if(dmg>0&&en.trait.id==="vampire"){
+    var vh=Math.max(1,Math.round(dmg*0.35));
+    en.hp=clamp(en.hp+vh,0,en.maxHp);
+    battleLog(en.name+"はHPを "+vh+" 吸収した。");
+  }
+  if(dmg>0&&en.trait.id==="poison"&&b.poison===0&&Math.random()<0.65){
+    b.poison=3;
+    battleLog("毒を受けた！","bad");
+  }
+  if(dmg>0&&en.trait.id==="drainmp"&&p.mp>0){
+    var dm=Math.min(p.mp,3);p.mp-=dm;
+    battleLog("MPを "+dm+" 奪われた。","bad");
+  }
+  if(dmg>0&&p.thorns>0){
+    en.hp-=p.thorns;
+    battleLog("棘の鎧が "+p.thorns+" ダメージを返した。","good");
+  }
+  renderBattle();
+  await delay(480);
+}
+async function victory(){
+  var b=S.battle,en=b.enemy,p=S.player;
+  battleLog(en.name+"を倒した！","good");
+  SFX.chest();
+  // bomb trait
+  if(en.trait.id==="bomb"){
+    var bd=8+S.floor*2;
+    p.hp-=bd;
+    battleLog("爆発に巻き込まれて "+bd+" ダメージ！","bad");
+    floatNum("-"+bd,"hurt");
+    renderBattle();await delay(550);
+    if(checkPlayerDeath()){removeEnemy(en);return;}
+  }
+  removeEnemy(en);
+  S.kills++;
+  var goldGain=en.gold+Math.round(en.gold*p.luck*0.25);
+  S.gold+=goldGain;
+  battleLog("経験値 "+en.xp+"、金貨 "+goldGain+"G を手に入れた。","gold");
+  addLog(en.name+"を倒した。（+"+en.xp+"EXP / +"+goldGain+"G）","gold");
+  if(en.boss){
+    S.bossAlive=false;
+    battleLog("階段の封印が解けた！","good");
+    addLog("ボスを倒した！ 階段の封印が解けた。","good");
+  }
+  gainXp(en.xp);
+  // drops
+  var dropChance=0.34+p.luck*0.05+(en.elite?0.35:0);
+  if(en.boss||Math.random()<dropChance){
+    S.pending.push({type:"loot",item:makeItem((en.boss?45:en.elite?18:0)+p.luck*4)});
+  }else if(Math.random()<0.16){
+    S.potions++;
+    battleLog("回復薬を落とした。","good");
+    addLog("回復薬を拾った。（所持 "+S.potions+"）","good");
+  }
+  var skillChance=en.boss?1:en.elite?0.45:0.12;
+  if(Math.random()<skillChance){
+    var dropSkill=makeSkill(en.boss?0.15:en.elite?0.07:0);
+    battleLog("スキル「"+dropSkill.name+"」（"+dropSkill.grade+"）を落とした！","gold");
+    addLog("スキル「"+dropSkill.name+"」（"+dropSkill.grade+"）を手に入れた。","gold");
+    S.pending.push({type:"skill",offer:{skill:dropSkill}});
+  }
+  renderBattle();
+  await delay(750);
+  S.battle=null;
+  $("battleOverlay").hidden=true;
+  updateExplored();
+  processPending();
+  render();
+}
+function removeEnemy(en){
+  S.enemies=S.enemies.filter(function(e){return e.id!==en.id;});
+}
+function endBattleFlee(){
+  var en=S.battle.enemy;
+  en.cooldown=4;
+  S.battle=null;
+  $("battleOverlay").hidden=true;
+  S.mode="explore";
+  // step back to previous tile if free
+  if(!enemyAt(S.prevPos.x,S.prevPos.y)&&S.grid[S.prevPos.y][S.prevPos.x]===0){
+    S.player.x=S.prevPos.x;S.player.y=S.prevPos.y;
+  }
+  addLog(en.name+"から逃げた。しばらく追ってこないはず。");
+  updateExplored();render();
+}
+function gainXp(amount){
+  var p=S.player;
+  p.xp+=amount;
+  while(p.xp>=p.xpNext){
+    p.xp-=p.xpNext;p.lvl++;
+    p.xpNext=Math.round(p.xpNext*1.45+10);
+    p.baseMaxHp+=6;p.baseAtk+=1;
+    if(p.lvl%2===0)p.baseDef+=1;
+    p.hp=clamp(p.hp+stats().maxHp*0.3,0,stats().maxHp);
+    p.mp=p.maxMp;
+    addLog("レベルアップ！ Lv."+p.lvl+" になった。","good");
+    S.pending.push({type:"levelup"});
+  }
+}
+
+/* ================= INPUT ================= */
+document.querySelectorAll("[data-dir]").forEach(function(btn){
+  btn.addEventListener("click",function(){
+    var d=btn.getAttribute("data-dir").split(",");
+    tryMove(parseInt(d[0],10),parseInt(d[1],10));
+  });
+});
+$("map").addEventListener("click",function(e){
+  var tile=e.target.closest(".tile");if(!tile||S.mode!=="explore")return;
+  var x=parseInt(tile.getAttribute("data-x"),10),y=parseInt(tile.getAttribute("data-y"),10);
+  var dx=x-S.player.x,dy=y-S.player.y;
+  if(Math.abs(dx)+Math.abs(dy)===1)tryMove(dx,dy);
+});
+$("waitBtn").addEventListener("click",waitTurn);
+$("waitBtn2").addEventListener("click",waitTurn);
+$("potionBtn").addEventListener("click",usePotionExplore);
+$("helpBtn").addEventListener("click",function(){if(S.mode==="explore")showHelp();});
+$("restartBtn").addEventListener("click",function(){
+  if(S.mode!=="explore")return;
+  S.mode="modal";
+  showModal("<h2>最初からやり直す？</h2><p>今の冒険（"+S.floor+"F / Lv."+S.player.lvl+
+    " / "+S.difficulty.name+"）は消えてしまう。</p>"+
+    '<button class="bigbtn" data-action="start" data-diff="'+S.difficulty.id+'">'+
+      S.difficulty.name+"で最初から潜る</button>"+
+    '<button class="ghostbtn" data-action="to-title">難易度を選び直す</button>'+
+    '<button class="ghostbtn" data-action="close-help" data-back="explore">やめておく</button>');
+});
+$("soundBtn").addEventListener("click",function(){
+  S.sound=!S.sound;
+  $("soundBtn").textContent=S.sound?"音 ON":"音 OFF";
+  if(S.sound)SFX.heal();
+});
+$("battleBtns").addEventListener("click",function(e){
+  var btn=e.target.closest("[data-battle]");if(!btn||btn.disabled)return;
+  battleAction(btn.getAttribute("data-battle"),parseInt(btn.getAttribute("data-idx")||"0",10));
+});
+function startGame(diffId){
+  var keepSound=S?S.sound:true;
+  newGame(diffId);S.sound=keepSound;
+  $("soundBtn").textContent=S.sound?"音 ON":"音 OFF";
+  S.mode="explore";hideModal();
+  addLog("1Fに降り立った（難易度："+S.difficulty.name+"／敵ステータス×"+S.difficulty.mult+"）。階段（>）を探そう。","sys");
+  if(S.difficulty.mult>=2)addLog("敵が異常に強い。逃げることも立派な戦略だ。","bad");
+  addLog("敵は種族×特性のランダム生成。ぶつかる前に漢字と色で見分けよう。");
+  addLog("金貨は各フロアの商人（商）で使える。買い物は各フロア1回のみで、店を出ると商人は去る。","gold");
+  addLog("スキルは最大2つまで。最初は空なので、敵・宝箱・商人から集めよう。","sys");
+  SFX.stairs();render();
+}
+function toTitle(){
+  var keepSound=S?S.sound:true;
+  newGame("normal");S.sound=keepSound;
+  $("soundBtn").textContent=S.sound?"音 ON":"音 OFF";
+  render();showTitle();
+}
+document.addEventListener("click",function(e){
+  var cmdBtn=e.target.closest("[data-cmd]");
+  if(cmdBtn){feedCommand(cmdBtn.getAttribute("data-cmd"));return;}
+  var btn=e.target.closest("[data-action]");if(!btn)return;
+  var act=btn.getAttribute("data-action");
+  if(act==="start"){startGame(btn.getAttribute("data-diff")||"normal");}
+  else if(act==="to-title"){toTitle();}
+  else if(act==="close-help"){
+    hideModal();S.mode=btn.getAttribute("data-back")||"explore";render();
+  }
+  else if(act==="perk"){
+    var perk=S.currentChoices[parseInt(btn.getAttribute("data-idx"),10)];
+    perk.apply(S.player);
+    addLog("強化「"+perk.name+"」を身につけた。","good");
+    SFX.heal();
+    processPending();
+  }
+  else if(act==="equip"){
+    var item=S.currentLoot;
+    var oldMax=stats().maxHp;
+    S.player.equip[item.slot]=item;
+    var newMax=stats().maxHp;
+    if(newMax>oldMax)S.player.hp+=newMax-oldMax;
+    S.player.hp=clamp(S.player.hp,1,newMax);
+    addLog(item.name+"を装備した。","good");
+    SFX.chest();
+    processPending();
+  }
+  else if(act==="salvage"){
+    var g=RARITIES[S.currentLoot.rarityIdx||0].salvage;
+    S.gold+=g;
+    addLog(S.currentLoot.name+"を分解して "+g+"G にした。","gold");
+    processPending();
+  }
+  else if(act==="skill-learn"){acceptSkill(-1);}
+  else if(act==="skill-replace"){acceptSkill(parseInt(btn.getAttribute("data-idx"),10));}
+  else if(act==="skill-discard"){discardSkill();}
+  else if(act==="close-shop"){closeShop();}
+  else if(act==="buy-skill"){
+    var skEntry=S.shop.skills[parseInt(btn.getAttribute("data-idx"),10)];
+    if(skEntry&&!skEntry.sold&&S.gold>=skEntry.price){
+      S.shopOpen=false;S.returnToShop=true;
+      S.pending.push({type:"skill",offer:{skill:skEntry.skill,price:skEntry.price,entry:skEntry}});
+      processPending();
+    }
+  }
+  else if(act==="buy-potion"){
+    if(S.shop.potions>0&&spend(S.shop.potionPrice)){
+      S.shop.potions--;S.potions++;
+      addLog("商人から回復薬を買った。（所持 "+S.potions+" / 残り金 "+S.gold+"G）","gold");
+      SFX.chest();render();showShop();
+    }
+  }
+  else if(act==="buy-rest"){
+    if(!S.shop.rested&&spend(S.shop.restPrice)){
+      S.shop.rested=true;
+      S.player.hp=stats().maxHp;S.player.mp=S.player.maxMp;
+      addLog("商人のところで休んだ。HPとMPが全回復した。（残り金 "+S.gold+"G）","good");
+      SFX.heal();render();showShop();
+    }
+  }
+  else if(act==="buy-item"){
+    var entry=S.shop.items[parseInt(btn.getAttribute("data-idx"),10)];
+    if(entry&&!entry.sold&&spend(entry.price)){
+      entry.sold=true;S.shopOpen=false;S.returnToShop=true;
+      addLog("商人から"+entry.item.name+"を買った。（残り金 "+S.gold+"G）","gold");
+      SFX.chest();render();
+      S.pending.push({type:"loot",item:entry.item});
+      processPending();
+    }
+  }
+  else if(act==="buy-train"){
+    var tstat=btn.getAttribute("data-stat");
+    if(!S.shop.trained&&spend(S.shop.trainPrice)){
+      S.shop.trained=true;
+      var tlabel="";
+      if(tstat==="atk"){S.player.baseAtk+=1;tlabel="攻撃力 +1";}
+      else if(tstat==="def"){S.player.baseDef+=1;tlabel="防御力 +1";}
+      else{S.player.baseMaxHp+=10;S.player.hp+=10;tlabel="最大HP +10";}
+      addLog("鍛錬を受けた。"+tlabel+"（残り金 "+S.gold+"G）","good");
+      SFX.levelup();render();showShop();
+    }
+  }
+  else if(act==="descend"){descend();}
+  else if(act==="stay"){hideModal();S.mode="explore";render();}
+});
+document.addEventListener("keydown",function(e){
+  var k=e.key.toLowerCase();
+  if(S.mode==="title"){
+    var cmdMap={arrowup:"up",w:"up",arrowdown:"down",s:"down",
+                arrowleft:"left",arrowright:"right",d:"right",b:"b",a:"a"};
+    if(cmdMap[k]){e.preventDefault();feedCommand(cmdMap[k]);}
+    return;
+  }
+  if(S.mode==="modal"&&S.shopOpen&&k==="escape"){closeShop();return;}
+  if(S.mode==="battle"){
+    var map={"1":["attack",0],"2":["skill",0],"3":["skill",1],"4":["defend",0],"5":["potion",0],"6":["flee",0]};
+    if(map[k]){e.preventDefault();battleAction(map[k][0],map[k][1]);}
+    return;
+  }
+  if(S.mode!=="explore")return;
+  var dirs={arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1],arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0]};
+  if(dirs[k]){e.preventDefault();tryMove(dirs[k][0],dirs[k][1]);}
+  else if(k==="."||k===" "){e.preventDefault();waitTurn();}
+  else if(k==="q"){usePotionExplore();}
+  else if(k==="h"){showHelp();}
+});
+
+/* ================= BOOT ================= */
+newGame("normal");
+render();
+showTitle();
+</script>
+</body>
+</html>
