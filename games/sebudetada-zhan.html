@@ -1,0 +1,1339 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>セーブデータ大戦 ZXQ9</title>
+<style>
+  * { box-sizing: border-box; }
+  :root{
+    --bg:#0b100c; --panel:#111812; --panel2:#0e140f; --line:#2c3d2e;
+    --green:#9fc49a; --green-dim:#6f8a6c; --amber:#d8b36a; --amber-dim:#a98c52;
+    --text:#cfd8c8; --muted:#8a9784; --danger:#c98a7a; --hp:#7fae72; --mp:#7a9bb5;
+  }
+  html{ background:var(--bg); }
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Mono CJK JP", monospace;
+    font-size:15px; line-height:1.55;
+    padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
+  }
+  main{ max-width:980px; margin:0 auto; padding:18px 14px 48px; }
+  h1{ font-size:clamp(22px,5vw,34px); margin:6px 0 2px; color:var(--green); letter-spacing:.04em; font-weight:700; }
+  h1 .zx{ color:var(--amber); }
+  .sub{ color:var(--muted); margin:0 0 16px; font-size:13px; }
+  h2{ font-size:15px; color:var(--amber); margin:0 0 10px; font-weight:700; letter-spacing:.06em; }
+  h2::before{ content:"> "; color:var(--green-dim); }
+  .panel{
+    background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:14px; margin-bottom:14px;
+  }
+  .grid2{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:720px){ .grid2{ grid-template-columns:1fr; } }
+  .fighter-head{ display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; }
+  .fighter-name{ font-size:20px; color:var(--green); font-weight:700; word-break:break-all; }
+  .enemy-name{ color:var(--danger); }
+  .lv{ color:var(--amber); font-size:13px; }
+  .badge{
+    display:inline-block; padding:2px 10px; border:1px solid var(--line); border-radius:999px;
+    font-size:12px; color:var(--green); background:var(--panel2);
+  }
+  .badge.tampered{ color:var(--amber); border-color:var(--amber-dim); }
+  .badge.corrupted{ color:var(--danger); border-color:#6e4a3f; }
+  .bar-row{ display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px; }
+  .bar-label{ width:34px; color:var(--muted); flex:none; }
+  .bar{ flex:1; height:14px; background:#1a241b; border:1px solid var(--line); border-radius:3px; overflow:hidden; }
+  .bar > div{ height:100%; transition:width .35s ease; }
+  .bar .hp-fill{ background:var(--hp); }
+  .bar .hp-fill.low{ background:#b57a5e; }
+  .bar .mp-fill{ background:var(--mp); }
+  .bar .xp-fill{ background:var(--amber-dim); }
+  .bar-num{ min-width:86px; text-align:right; color:var(--text); flex:none; }
+  .stats{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px 10px; margin-top:12px; font-size:13px; }
+  @media (max-width:480px){ .stats{ grid-template-columns:repeat(3,1fr); } }
+  .stats div{ background:var(--panel2); border:1px solid #22301f; border-radius:4px; padding:5px 8px; }
+  .stats span{ display:block; color:var(--muted); font-size:11px; }
+  .stats b{ font-weight:700; color:var(--text); }
+  .record{ color:var(--muted); font-size:13px; margin-top:10px; }
+  .commands{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  @media (max-width:560px){ .commands{ grid-template-columns:repeat(2,1fr); } }
+  button{
+    font:inherit; min-height:52px; padding:10px 12px; cursor:pointer;
+    background:#18231a; color:var(--green); border:1px solid var(--line); border-radius:6px;
+    font-size:15px; touch-action:manipulation;
+  }
+  button:hover:not(:disabled){ border-color:var(--green-dim); background:#1c2a1e; }
+  button:active:not(:disabled){ background:#223322; }
+  button:disabled{ opacity:.38; cursor:not-allowed; }
+  button small{ display:block; font-size:11px; color:var(--muted); margin-top:2px; }
+  button.primary{ color:#10160f; background:var(--green); border-color:var(--green); font-weight:700; }
+  button.primary:hover:not(:disabled){ background:#b2d2ac; }
+  button.primary small{ color:#2c3d2e; }
+  button.amber{ color:var(--amber); border-color:#4a3f24; background:#1d1a10; }
+  button.amber:hover:not(:disabled){ border-color:var(--amber-dim); background:#262114; }
+  button.highlight{ outline:2px solid var(--amber); outline-offset:2px; }
+  .btn-row{ display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+  .btn-row button{ flex:1 1 150px; }
+  #log{
+    height:190px; overflow-y:auto; background:#090d0a; border:1px solid var(--line);
+    border-radius:6px; padding:10px 12px; font-size:13.5px; white-space:pre-wrap; word-break:break-word;
+  }
+  #log .sys{ color:var(--amber); }
+  #log .bad{ color:var(--danger); }
+  #log .good{ color:var(--green); }
+  #log .dim{ color:var(--muted); }
+  textarea{
+    width:100%; min-height:150px; resize:vertical; font:inherit; font-size:13px; line-height:1.7;
+    background:#090d0a; color:var(--green); border:1px solid var(--line); border-radius:6px; padding:10px;
+    word-break:break-all;
+  }
+  input[type="text"]{
+    font:inherit; min-height:52px; padding:10px 12px; width:100%;
+    background:#090d0a; color:var(--text); border:1px solid var(--line); border-radius:6px;
+  }
+  .dropzone{ border:1px dashed var(--line); border-radius:6px; padding:14px; text-align:center; color:var(--muted); font-size:13px; margin-top:10px; }
+  .dropzone.over{ border-color:var(--amber); color:var(--amber); }
+  .dropzone.locked{ opacity:.45; }
+  textarea[readonly]{ color:var(--muted); border-color:#22301f; }
+  input[type="text"]:disabled{ opacity:.45; }
+  .lock-note{ color:var(--amber); font-size:12.5px; margin:8px 0 0; }
+  .shop-grid{ display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  @media (max-width:560px){ .shop-grid{ grid-template-columns:1fr; } }
+  .guide{ color:var(--text); font-size:14px; }
+  .guide p{ margin:0 0 8px; }
+  .guide .em{ color:var(--amber); }
+  #levelup{ border-color:var(--amber-dim); background:#17150d; }
+  .choices{ display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  @media (max-width:560px){ .choices{ grid-template-columns:1fr; } }
+  .preview-box{ border:1px solid var(--amber-dim); background:#141a12; border-radius:6px; padding:12px; margin-top:12px; }
+  .preview-box h2{ margin:0; }
+  .diff-table{ width:100%; border-collapse:collapse; margin-top:10px; font-size:14px; }
+  .diff-table th, .diff-table td{ padding:5px 8px; border-bottom:1px solid #22301f; text-align:left; word-break:break-all; }
+  .diff-table th{ color:var(--muted); font-weight:400; font-size:12px; }
+  .diff-up{ color:var(--green); }
+  .diff-down{ color:var(--danger); }
+  .hidden{ display:none !important; }
+  .note{ color:var(--muted); font-size:12.5px; margin-top:8px; }
+  .top-row{ display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
+  #muteBtn{ min-height:44px; flex:none; font-size:13px; padding:8px 14px; }
+  .curse-msg{ color:var(--danger); }
+  .battle-status{ font-size:16px; color:var(--green); margin:0; font-weight:700; }
+  .summary-box{ border:1px solid var(--amber-dim); background:#17150d; border-radius:6px;
+    padding:12px; margin-top:10px; color:var(--amber); font-size:14.5px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top-row">
+    <div>
+      <h1>セーブデータ大戦 <span class="zx">ZXQ9</span></h1>
+      <p class="sub">拡張子 .zxq9 ― 読めないセーブで戦い、書き換えて強くなれ。</p>
+    </div>
+    <button id="muteBtn" type="button" aria-pressed="false">音: ON</button>
+  </div>
+
+  <div class="grid2">
+    <section class="panel" aria-label="自キャラ">
+      <div class="fighter-head">
+        <span class="fighter-name" id="pName">-</span>
+        <span class="lv" id="pLv">Lv.1</span>
+        <span class="badge" id="statusBadge">正常</span>
+      </div>
+      <div class="bar-row"><span class="bar-label">HP</span><div class="bar"><div class="hp-fill" id="pHpFill" style="width:100%"></div></div><span class="bar-num" id="pHpNum">-</span></div>
+      <div class="bar-row"><span class="bar-label">MP</span><div class="bar"><div class="mp-fill" id="pMpFill" style="width:100%"></div></div><span class="bar-num" id="pMpNum">-</span></div>
+      <div class="bar-row"><span class="bar-label">XP</span><div class="bar"><div class="xp-fill" id="pXpFill" style="width:0%"></div></div><span class="bar-num" id="pXpNum">-</span></div>
+      <div class="stats" id="pStats"></div>
+      <div class="record" id="pRecord"></div>
+    </section>
+
+    <section class="panel" id="enemyPanel" aria-label="敵">
+      <div class="fighter-head">
+        <span class="fighter-name enemy-name" id="eName">敵なし</span>
+        <span class="lv" id="eLv"></span>
+      </div>
+      <div class="bar-row"><span class="bar-label">HP</span><div class="bar"><div class="hp-fill" id="eHpFill" style="width:0%"></div></div><span class="bar-num" id="eHpNum">-</span></div>
+      <div class="stats" id="eStats"></div>
+      <div class="btn-row">
+        <button id="singleBtn" class="primary" type="button">一戦だけ<small>敵1体と自動で戦う</small></button>
+        <button id="chainBtn" class="primary" type="button">負けるまで連戦<small>敗北するまで自動で連戦</small></button>
+      </div>
+      <div class="btn-row">
+        <button id="autoLevelBtn" type="button" aria-pressed="false"><span id="autoLevelLabel">レベルアップ自動選択: OFF</span><small>ONなら選択肢を出さず自動で強化（ATK優先）</small></button>
+      </div>
+      <div class="btn-row">
+        <button id="enemyFileBtn" class="amber" type="button">セーブ対戦<small>敵の .zxq9 を読み込む（一戦のみ）</small></button>
+      </div>
+      <div class="dropzone" id="enemyDrop">ここに敵の .zxq9 をドロップしても対戦できる</div>
+      <input type="file" id="enemyFile" accept=".zxq9,.txt,*" class="hidden" />
+    </section>
+  </div>
+
+  <section class="panel hidden" id="levelup" aria-label="レベルアップ">
+    <h2>レベルアップ！ 強化を1つ選べ</h2>
+    <div class="choices" id="levelChoices"></div>
+  </section>
+
+  <section class="panel" aria-label="戦闘コントロール">
+    <h2>戦闘コントロール（オート進行）</h2>
+    <p class="battle-status" id="battleStatus">待機中</p>
+    <p class="note" id="chainStats"></p>
+    <div class="summary-box hidden" id="chainSummary" aria-live="polite"></div>
+    <div class="btn-row">
+      <button id="speedBtn" type="button" aria-pressed="false"><span id="speedLabel">速度: 通常</span><small>押すと通常／高速を切替（即時反映）</small></button>
+      <button id="stopChainBtn" class="amber hidden" type="button"><span id="stopLabel">この戦闘で中断</span><small id="stopNote">現在の戦闘が終わったら連戦を終了</small></button>
+    </div>
+    <p class="note">自動行動: HPが最大HPの35%未満なら回復薬 / MP5以上なら強撃 / それ以外は攻撃。MPは各戦闘の開始時に全回復。連戦は勝利ごとに最大HPの25%回復（HPは持ち越し）。</p>
+  </section>
+
+  <section class="panel" aria-label="戦闘ログ">
+    <h2>ログ</h2>
+    <div id="log" aria-live="polite"></div>
+  </section>
+
+  <section class="panel" aria-label="ショップ">
+    <h2>闇ショップ（待機中に）</h2>
+    <div class="shop-grid" id="shopGrid"></div>
+    <p class="note" id="shopNote">所持金はステータス欄の GOLD。鍛錬は買うたびに値上がりする。</p>
+  </section>
+
+  <section class="panel" aria-label="セーブ入出力">
+    <h2>セーブデータ入出力（戦闘中は読み込みロック）</h2>
+    <label for="saveText" class="note" style="display:block;margin:0 0 6px;">現在のセーブ（### の後ろの半角英字を1文字書き換えてみろ。プレビューが出る）</label>
+    <textarea id="saveText" spellcheck="false" autocomplete="off" autocapitalize="none" autocorrect="off"></textarea>
+    <p class="lock-note hidden" id="lockNote">戦闘中ロック: 戦闘が終わるまでセーブの読み込み・差し替え・新規生成はできない。出力（ダウンロード／コピー）は可能。</p>
+    <div class="preview-box hidden" id="previewPanel" aria-label="読み込みプレビュー">
+      <div class="fighter-head">
+        <h2 id="previewTitle">読み込みプレビュー</h2>
+        <span class="badge" id="previewBadge">正常</span>
+      </div>
+      <table class="diff-table"><thead id="previewHead"></thead><tbody id="previewBody"></tbody></table>
+      <p class="note" id="previewNote"></p>
+      <div class="btn-row">
+        <button id="previewConfirmBtn" class="primary" type="button">この内容で読み込む</button>
+        <button id="previewCancelBtn" type="button">やめる</button>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button id="loadTextBtn" class="primary" type="button">プレビューで確認<small>変化を見てから適用する</small></button>
+      <button id="refreshTextBtn" type="button">現在のセーブを表示し直す</button>
+    </div>
+    <div class="btn-row">
+      <button id="downloadBtn" class="amber" type="button">.zxq9 をダウンロード</button>
+      <button id="copyBtn" class="amber" type="button">クリップボードにコピー</button>
+      <button id="fileBtn" type="button">ファイルから読み込む</button>
+    </div>
+    <div class="dropzone" id="playerDrop">ここに .zxq9 ファイルをドロップして読み込む（戦闘中はロック）</div>
+    <input type="file" id="playerFile" accept=".zxq9,.txt,*" class="hidden" />
+    <div class="btn-row" style="align-items:stretch;">
+      <input type="text" id="newName" maxlength="16" placeholder="新しいキャラの名前" style="flex:2 1 180px;" />
+      <button id="newSaveBtn" type="button" style="flex:1 1 150px;">新規セーブ生成</button>
+    </div>
+    <p class="note">勝利したら、まず出力してバックアップを取ること。負けるとセーブが呪われる。</p>
+  </section>
+
+  <section class="panel guide" aria-label="改竄ガイド">
+    <h2>改竄ガイド</h2>
+    <p>上の文字列がお前のセーブデータだ。読めないだろう。それでいい。</p>
+    <p><span class="em">### の後ろが数値ゾーン。</span>半角英字を書き換えるだけで数値が動く（大文字でも可）。左の桁ほど大きく動く（百の位を変えれば±100単位）。</p>
+    <p>書き換えると<span class="em">プレビュー</span>に変化が出る。良ければ「この内容で読み込む」、悪くなったら「やめる」で無傷。何度でも試せる。</p>
+    <p>どの文字がどのステータスかは秘密だ。1文字ずつ変えてプレビューを見れば、自分の手で地図が作れる。</p>
+    <p>### の前は名前側。壊すと名前が破損体になるが、数値は無事だ。</p>
+    <p>全部ぐちゃぐちゃにすると破損変異になる。それも一つの生き方だ。空っぽの文字列ですら、誰かになる。</p>
+    <p>改竄は検知されるが、罰はない。<span class="em">褒められる。</span></p>
+    <p>戦闘は<span class="em">オート進行</span>だ。「一戦だけ」か「負けるまで連戦」を押せば、あとは見ているだけでいい。連戦中は「この戦闘で中断」で止められる。改竄で強くしたセーブほど連戦が伸びる。レベルアップの3択も<span class="em">「レベルアップ自動選択」</span>をONにすれば選択肢すら出ず、自動で強化して進み続ける。</p>
+    <p>ただし<span class="em">戦闘中は改竄も差し替えもできない</span>（連戦の合間とレベルアップの選択中も含む）。戦う前に書き換えろ。出力だけは戦闘中も可能だ。</p>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ================= ZXQ9 codec (verified design) ================= */
+/* v3アルファベット: 半角小文字16種（ニブル0-15の順）。スマホの英字キーボードで打てる。
+   旧記号16種も同じ値で読めるよう統合し、v1/v2セーブ互換を維持する。 */
+var LETTERS = ['q','z','x','j','k','v','b','n','m','w','y','p','g','f','l','h'];
+var GLYPHS = ['⍟','⍜','⍚','⍙','⍘','⍗','⍖','⍕','⍔','⍓','⍒','⍑','⍐','⍏','⍎','⍍'];
+var NIBBLE_INDEX = {};
+LETTERS.forEach(function(c,i){
+  NIBBLE_INDEX[c] = i;
+  NIBBLE_INDEX[c.toUpperCase()] = i; /* 大文字でも同じ値 */
+});
+GLYPHS.forEach(function(g,i){ NIBBLE_INDEX[g] = i; });
+
+function keyByte(i){
+  return (0xA5 ^ ((i*73) & 0xff) ^ ((i>>3)*31)) & 0xff;
+}
+function fnv1aBytes(bytes){
+  var h = 0x811c9dc5;
+  for (var i=0;i<bytes.length;i++){
+    h ^= bytes[i] & 0xff;
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+function fnv1aString(str){
+  return fnv1aBytes(new TextEncoder().encode(String(str)));
+}
+function mulberry32(seed){
+  var a = seed >>> 0;
+  return function(){
+    a = (a + 0x6D2B79F5) >>> 0;
+    var t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function clampNum(v, min, max, dflt){
+  var n = (typeof v === 'number') ? v : Number(v);
+  if (!isFinite(n)) n = dflt;
+  n = Math.floor(n);
+  if (n < min) n = min;
+  if (n > max) n = max;
+  return n;
+}
+function sanitizeSave(obj){
+  var o = (obj && typeof obj === 'object') ? obj : {};
+  var maxHp = clampNum(o.maxHp, 10, 9999, 60);
+  var name = (typeof o.name === 'string' && o.name.length) ? o.name.slice(0,16) : '名無し';
+  return {
+    name: name,
+    lv: clampNum(o.lv, 1, 99, 1),
+    hp: clampNum(o.hp, 0, maxHp, maxHp), /* 0を許容: 戦闘中の敗北判定のため。読み込み時に最低1へ */
+    maxHp: maxHp,
+    atk: clampNum(o.atk, 1, 999, 10),
+    def: clampNum(o.def, 0, 999, 3),
+    spd: clampNum(o.spd, 1, 99, 10),
+    luk: clampNum(o.luk, 0, 99, 5),
+    gold: clampNum(o.gold, 0, 999999, 30),
+    potions: clampNum(o.potions, 0, 99, 2),
+    wins: clampNum(o.wins, 0, 99999, 0),
+    losses: clampNum(o.losses, 0, 99999, 0),
+    battles: clampNum(o.battles, 0, 99999, 0)
+  };
+}
+/* v3: [名前セグメント] ### [数値ゾーン41文字] -[チェックサム2文字]
+   構成・桁変換はv2と同じで、アルファベットだけ半角英字16種に変えた。
+   数値ゾーンは16種のどの文字も必ず有効な十進桁になるため、
+   1文字の置換は原則として数値改竄として成立する。v1/v2も読み込める。 */
+var NUMERIC_FIELDS = [
+  ['lv',3],['hp',4],['maxHp',4],['atk',3],['def',3],['spd',3],['luk',3],
+  ['gold',6],['potions',3],['wins',3],['losses',3],['battles',3]
+];
+var SAVE_KEYS = ['name','lv','hp','maxHp','atk','def','spd','luk','gold','potions','wins','losses','battles'];
+function shift16(p){ return (p*7+3) % 16; }
+function checksumByte(save){
+  var bytes = new TextEncoder().encode(JSON.stringify(sanitizeSave(save)));
+  var sum = 0;
+  for (var i=0;i<bytes.length;i++) sum = (sum + bytes[i]) % 256;
+  return sum;
+}
+function encodeSave(save){
+  var s = sanitizeSave(save);
+  s.wins %= 1000; s.losses %= 1000; s.battles %= 1000; /* 3桁ゾーンに収める */
+  var nameBytes = new TextEncoder().encode(s.name);
+  var raw = new Uint8Array(nameBytes.length + 1);
+  raw[0] = nameBytes.length;
+  raw.set(nameBytes, 1);
+  var nameChars = [];
+  for (var i=0;i<raw.length;i++){
+    var scrambled = raw[i] ^ keyByte(i);
+    nameChars.push(LETTERS[(scrambled >> 4) & 0xf]);
+    nameChars.push(LETTERS[scrambled & 0xf]);
+  }
+  var nameGroups = [];
+  for (var k=0;k<nameChars.length;k+=4){
+    nameGroups.push(nameChars.slice(k, k + 4).join(''));
+  }
+  var nameOut = nameGroups.join('-');
+  var p = 0;
+  var fieldOut = NUMERIC_FIELDS.map(function(field){
+    var str = String(s[field[0]]);
+    while (str.length < field[1]) str = '0' + str;
+    if (str.length > field[1]) str = str.slice(str.length - field[1]);
+    var out = '';
+    for (var d=0;d<str.length;d++){
+      var digit = str.charCodeAt(d) - 48;
+      var j = digit + ((digit <= 5 && p % 2 === 1) ? 10 : 0);
+      out += LETTERS[(j + shift16(p)) % 16];
+      p++;
+    }
+    return out;
+  });
+  var cs = checksumByte(s);
+  return 'ZXQ9::V3_DO_NOT_UNDERSTAND\n' + nameOut + '\n###\n' +
+    fieldOut.join('-') + '-' + LETTERS[(cs >> 4) & 0xf] + LETTERS[cs & 0xf] +
+    '\n::END_OF_FATE';
+}
+function corruptedSave(bytes){
+  var seed = fnv1aBytes(bytes);
+  var r = mulberry32(seed);
+  var maxHp = 40 + Math.floor(r()*200);
+  var atk = 5 + Math.floor(r()*30);
+  var def = Math.floor(r()*14);
+  var spd = 1 + Math.floor(r()*24);
+  var luk = Math.floor(r()*40);
+  var lv = 1 + Math.floor(r()*20);
+  var gold = Math.floor(r()*600);
+  var potions = Math.floor(r()*4);
+  return sanitizeSave({
+    name: '破損体' + (seed % 1000),
+    lv: lv, hp: maxHp, maxHp: maxHp, atk: atk, def: def,
+    spd: spd, luk: luk, gold: gold, potions: potions,
+    wins: 0, losses: 0, battles: 0
+  });
+}
+function nibbleIndices(text){
+  var arr = [];
+  for (var i=0;i<text.length;i++){
+    var idx = NIBBLE_INDEX[text[i]];
+    if (idx !== undefined) arr.push(idx);
+  }
+  return arr;
+}
+function decodeNameSegment(indices){
+  var byteCount = Math.floor(indices.length / 2);
+  var bytes = new Uint8Array(byteCount);
+  for (var j=0;j<byteCount;j++){
+    var scrambled = ((indices[j*2] << 4) | indices[j*2+1]) & 0xff;
+    bytes[j] = scrambled ^ keyByte(j);
+  }
+  if (byteCount < 2) return { name: null, bytes: bytes };
+  var len = bytes[0];
+  if (len === 0 || len > byteCount - 1) return { name: null, bytes: bytes };
+  var name = null;
+  try {
+    name = new TextDecoder('utf-8', { fatal: true }).decode(bytes.slice(1, 1 + len));
+  } catch(e){ return { name: null, bytes: bytes }; }
+  if (!name || /[\u0000-\u001f\u007f\ufffd]/.test(name)) return { name: null, bytes: bytes };
+  return { name: name, bytes: bytes };
+}
+function decodeSaveV23(str){
+  var marker = '###';
+  var pos = str.indexOf(marker);
+  if (pos < 0){ marker = '⍾⍾⍾'; pos = str.indexOf(marker); }
+  var nameIndices, restIndices;
+  if (pos >= 0){
+    nameIndices = nibbleIndices(str.slice(0, pos));
+    restIndices = nibbleIndices(str.slice(pos + marker.length));
+  } else {
+    var all = nibbleIndices(str);
+    if (all.length > 43){
+      nameIndices = all.slice(0, all.length - 43);
+      restIndices = all.slice(all.length - 43);
+    } else {
+      nameIndices = [];
+      restIndices = all;
+    }
+  }
+  var numericIndices = restIndices;
+  var checksumIndices = null;
+  if (restIndices.length >= 2){
+    numericIndices = restIndices.slice(0, restIndices.length - 2);
+    checksumIndices = restIndices.slice(restIndices.length - 2);
+  }
+  if (numericIndices.length < 20){
+    return { save: corruptedSave(new TextEncoder().encode(str)),
+             tampered: true, corrupted: true, category: 'corruption' };
+  }
+  var digits = [];
+  for (var p=0;p<41;p++){
+    if (p < numericIndices.length){
+      var j = ((numericIndices[p] - shift16(p)) % 16 + 16) % 16;
+      digits.push(j % 10);
+    } else {
+      digits.push(0); /* 文字不足分は桁0 */
+    }
+  }
+  var obj = {};
+  var offset = 0;
+  NUMERIC_FIELDS.forEach(function(field){
+    obj[field[0]] = parseInt(digits.slice(offset, offset + field[1]).join(''), 10);
+    offset += field[1];
+  });
+  var nameResult = decodeNameSegment(nameIndices);
+  var nameFailed = !nameResult.name;
+  obj.name = nameFailed
+    ? '破損体' + (fnv1aBytes(nameResult.bytes) % 1000)
+    : nameResult.name;
+  var save = sanitizeSave(obj);
+  var actual = checksumIndices ? ((checksumIndices[0] << 4) | checksumIndices[1]) : -1;
+  var tampered = (actual !== checksumByte(save)) || nameFailed;
+  var category = nameFailed ? 'nameCorrupt' : (tampered ? 'numeric' : 'normal');
+  return { save: save, tampered: tampered, corrupted: false, category: category };
+}
+function decodeSaveV1(str){
+  var nibbles = nibbleIndices(str);
+  if (nibbles.length % 2 === 1) nibbles.push(0);
+  var bytes = new Uint8Array(nibbles.length / 2);
+  for (var j=0;j<bytes.length;j++){
+    var scrambled = ((nibbles[j*2] << 4) | nibbles[j*2+1]) & 0xff;
+    bytes[j] = scrambled ^ keyByte(j);
+  }
+  if (bytes.length === 0){
+    return { save: corruptedSave(bytes), tampered: true, corrupted: true, category: 'corruption' };
+  }
+  var payload = bytes.slice(0, bytes.length - 1);
+  var checksum = bytes[bytes.length - 1];
+  var sum = 0;
+  for (var k=0;k<payload.length;k++) sum = (sum + payload[k]) % 256;
+  var tampered = (sum !== checksum);
+  var parsed = null;
+  try {
+    parsed = JSON.parse(new TextDecoder('utf-8').decode(payload));
+  } catch(e){ parsed = null; }
+  if (parsed && typeof parsed === 'object' && typeof parsed.atk === 'number'){
+    return { save: sanitizeSave(parsed), tampered: tampered, corrupted: false,
+             category: tampered ? 'numeric' : 'normal' };
+  }
+  return { save: corruptedSave(bytes), tampered: tampered, corrupted: true, category: 'corruption' };
+}
+function decodeSave(text){
+  var str = (text == null) ? '' : String(text);
+  var isV23 = str.indexOf('V2') >= 0 || str.indexOf('V3') >= 0 ||
+              str.indexOf('###') >= 0 || str.indexOf('⍾⍾⍾') >= 0;
+  /* ヘッダ／フッタ行は英字を含むため、ニブル抽出の前に取り除く */
+  var body = str.split(/\r?\n/).filter(function(line){
+    var t = line.trim();
+    return t.indexOf('ZXQ9::') !== 0 && t.indexOf('::END') !== 0;
+  }).join('\n');
+  if (isV23) return decodeSaveV23(body);
+  return decodeSaveV1(body);
+}
+function diffSaves(before, after){
+  var b = sanitizeSave(before);
+  var a = sanitizeSave(after);
+  var diffs = [];
+  SAVE_KEYS.forEach(function(key){
+    if (b[key] !== a[key]) diffs.push({ key: key, from: b[key], to: a[key] });
+  });
+  return diffs;
+}
+var ENEMY_PREFIX = ['虚無','断片','残響','欠落','歪曲','静寂','過負荷','未定義'];
+var ENEMY_SUFFIX = ['の騎士','の獣','の亡霊','の番人','の欠片','の影','の使徒','の残骸'];
+function makeEnemy(save, battles){
+  var s = sanitizeSave(save);
+  var seed = fnv1aString(JSON.stringify(s) + '#' + battles);
+  var r = mulberry32(seed);
+  var lv = s.lv;
+  var maxHp = Math.round((38 + lv*10) * (0.85 + r()*0.6));
+  var atk = Math.round((7.5 + lv*1.7) * (0.9 + r()*0.45));
+  var def = Math.round((2 + lv*0.9) * (0.7 + r()*0.7));
+  var spd = 4 + Math.floor(r()*14);
+  var luk = Math.floor(r()*20);
+  var goldReward = 12 + Math.floor(r()*30) + lv*3;
+  var xpReward = 8 + Math.floor(r()*14) + lv*2;
+  var name = ENEMY_PREFIX[Math.floor(r()*ENEMY_PREFIX.length)] +
+             ENEMY_SUFFIX[Math.floor(r()*ENEMY_SUFFIX.length)];
+  return {
+    name: name, lv: lv, hp: maxHp, maxHp: maxHp, atk: atk, def: def,
+    spd: spd, luk: luk, goldReward: goldReward, xpReward: xpReward
+  };
+}
+var ZXQ9 = { encodeSave: encodeSave, decodeSave: decodeSave, makeEnemy: makeEnemy, sanitizeSave: sanitizeSave, diffSaves: diffSaves };
+if (typeof window !== 'undefined') window.ZXQ9 = ZXQ9;
+if (typeof globalThis !== 'undefined') globalThis.ZXQ9 = ZXQ9;
+
+/* ================= game ================= */
+if (typeof document !== 'undefined' && document.getElementById('saveText')) (function(){
+  var $ = function(id){ return document.getElementById(id); };
+
+  /* localStorage: always via try/catch wrapper */
+  var store = {
+    get: function(k){ try { return window.localStorage.getItem(k); } catch(e){ return null; } },
+    set: function(k,v){ try { window.localStorage.setItem(k,v); } catch(e){} }
+  };
+
+  function defaultSave(name){
+    return sanitizeSave({ name: name || '名無し', lv:1, hp:60, maxHp:60, atk:10, def:3,
+      spd:10, luk:5, gold:30, potions:2, wins:0, losses:0, battles:0 });
+  }
+
+  /* --- state init first, render after --- */
+  var player = defaultSave('名無し');
+  var status = 'normal'; /* normal | tampered | corrupted | cursed */
+  var xp = 0;
+  var mp = 0;
+  var enemy = null;
+  var inBattle = false;
+  var busy = false;
+  var playerGuard = false;
+  var enemyGuard = false;
+  var pendingLevels = 0;
+  var wasLocked = false;
+  var pendingPreview = null;
+  var muted = false;
+  var trainPrice = { atk:60, def:60, maxHp:60 };
+  var mode = null; /* null | 'single' | 'chain' */
+  var chain = null; /* { wins, battles, gold, stopRequested } */
+  var speedFast = false;
+  var autoLevelUp = store.get('zxq9-auto-levelup') === '1';
+  var currentLevelPicks = null;
+  var levelUpResolve = null;
+  var bestStreak = parseInt(store.get('zxq9-best-streak') || '0', 10);
+  if (!isFinite(bestStreak) || bestStreak < 0) bestStreak = 0;
+
+  var savedText = store.get('zxq9-save');
+  if (savedText){
+    try {
+      var restored = decodeSave(savedText);
+      player = restored.save;
+      if (player.hp < 1) player.hp = 1;
+      status = restored.category === 'corruption' ? 'corrupted' : restored.category === 'nameCorrupt' ? 'nameCorrupt' : (restored.tampered ? 'tampered' : 'normal');
+    } catch(e){ /* keep default */ }
+  }
+  mp = maxMp();
+
+  function maxMp(){ return 10 + player.lv * 2; }
+  function xpNeed(){ return player.lv * 20; }
+
+  /* --- battle lock: no tamper / swap while fighting (incl. level-up choice) --- */
+  function isLocked(){ return inBattle || pendingLevels > 0 || mode !== null; }
+  function guardLocked(){
+    if (!isLocked()) return false;
+    log('戦闘中はセーブデータを読み込めない', 'bad');
+    beep(140, 0.12);
+    return true;
+  }
+
+  /* --- sound (tiny beeps, guarded) --- */
+  var audioCtx = null;
+  function beep(freq, dur){
+    if (muted) return;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      var osc = audioCtx.createOscillator();
+      var gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.035, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + (dur || 0.09));
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + (dur || 0.09));
+    } catch(e){}
+  }
+
+  /* --- log --- */
+  function log(msg, cls){
+    var el = $('log');
+    var line = document.createElement('div');
+    if (cls) line.className = cls;
+    line.textContent = msg;
+    el.appendChild(line);
+    while (el.children.length > 120) el.removeChild(el.firstChild);
+    el.scrollTop = el.scrollHeight;
+  }
+
+  /* --- render --- */
+  function statGrid(el, s){
+    var items = [
+      ['ATK', s.atk], ['DEF', s.def], ['SPD', s.spd], ['LUK', s.luk],
+      ['GOLD', s.gold !== undefined ? s.gold : '-'],
+      ['回復薬', s.potions !== undefined ? s.potions : '-']
+    ];
+    el.innerHTML = items.map(function(it){
+      return '<div><span>' + it[0] + '</span><b>' + it[1] + '</b></div>';
+    }).join('');
+  }
+  var BADGES = {
+    normal: ['正常', 'badge'],
+    tampered: ['改竄検知', 'badge tampered'],
+    nameCorrupt: ['名前破損', 'badge tampered'],
+    corrupted: ['破損変異', 'badge corrupted'],
+    cursed: ['呪い', 'badge corrupted']
+  };
+  function render(forceText){
+    player = sanitizeSave(player);
+    mp = Math.max(0, Math.min(mp, maxMp()));
+    $('pName').textContent = player.name;
+    $('pLv').textContent = 'Lv.' + player.lv;
+    var badge = BADGES[status] || BADGES.normal;
+    $('statusBadge').textContent = badge[0];
+    $('statusBadge').className = badge[1];
+    var hpPct = Math.max(0, player.hp / player.maxHp * 100);
+    $('pHpFill').style.width = hpPct + '%';
+    $('pHpFill').className = 'hp-fill' + (hpPct <= 30 ? ' low' : '');
+    $('pHpNum').textContent = player.hp + ' / ' + player.maxHp;
+    $('pMpFill').style.width = (mp / maxMp() * 100) + '%';
+    $('pMpNum').textContent = mp + ' / ' + maxMp();
+    $('pXpFill').style.width = Math.min(100, xp / xpNeed() * 100) + '%';
+    $('pXpNum').textContent = xp + ' / ' + xpNeed();
+    statGrid($('pStats'), player);
+    $('pRecord').textContent = '戦績: ' + player.wins + '勝 ' + player.losses + '敗 / 通算 ' + player.battles + '戦';
+
+    if (enemy){
+      $('eName').textContent = enemy.name;
+      $('eLv').textContent = 'Lv.' + enemy.lv;
+      var ePct = Math.max(0, enemy.hp / enemy.maxHp * 100);
+      $('eHpFill').style.width = ePct + '%';
+      $('eHpFill').className = 'hp-fill' + (ePct <= 30 ? ' low' : '');
+      $('eHpNum').textContent = Math.max(0, enemy.hp) + ' / ' + enemy.maxHp;
+      statGrid($('eStats'), enemy);
+    } else {
+      $('eName').textContent = '敵なし';
+      $('eLv').textContent = '';
+      $('eHpFill').style.width = '0%';
+      $('eHpNum').textContent = '-';
+      $('eStats').innerHTML = '<div><span>状態</span><b>待機中</b></div>';
+    }
+
+    $('singleBtn').disabled = isLocked() || busy;
+    $('chainBtn').disabled = isLocked() || busy;
+    $('speedLabel').textContent = speedFast ? '速度: 高速' : '速度: 通常';
+    $('speedBtn').setAttribute('aria-pressed', String(speedFast));
+    $('autoLevelLabel').textContent = 'レベルアップ自動選択: ' + (autoLevelUp ? 'ON' : 'OFF');
+    $('autoLevelBtn').setAttribute('aria-pressed', String(autoLevelUp));
+    $('autoLevelBtn').classList.toggle('highlight', autoLevelUp);
+    var stopBtn = $('stopChainBtn');
+    stopBtn.classList.toggle('hidden', mode !== 'chain');
+    if (chain){
+      $('stopLabel').textContent = chain.stopRequested ? '中断予約済み' : 'この戦闘で中断';
+      $('stopNote').textContent = chain.stopRequested
+        ? 'もう一度押すと予約取消し'
+        : '現在の戦闘が終わったら連戦を終了';
+      stopBtn.classList.toggle('highlight', chain.stopRequested);
+    }
+    $('battleStatus').textContent =
+      mode === 'chain' ? '連戦中 ― ' + (chain ? chain.wins : 0) + '連勝中'
+      : mode === 'single' ? '一戦進行中（オート）'
+      : '待機中';
+    $('chainStats').textContent =
+      (mode === 'chain' && chain
+        ? 'この連戦: ' + chain.wins + '連勝 / 累計獲得 ' + chain.gold + 'G　'
+        : '') + '最高連勝記録: ' + bestStreak + '連勝';
+    renderShop();
+
+    /* battle lock UI: loads / swaps / new-save disabled, textarea readOnly.
+       Export (download / copy) stays enabled. */
+    var locked = isLocked();
+    if (wasLocked && !locked) forceText = true; /* re-show current save on unlock */
+    wasLocked = locked;
+    $('loadTextBtn').disabled = locked;
+    $('fileBtn').disabled = locked;
+    $('enemyFileBtn').disabled = locked;
+    $('newSaveBtn').disabled = locked;
+    $('newName').disabled = locked;
+    $('saveText').readOnly = locked;
+    $('lockNote').classList.toggle('hidden', !locked);
+    $('playerDrop').classList.toggle('locked', locked);
+    $('enemyDrop').classList.toggle('locked', locked);
+    renderPreview();
+
+    var encoded = encodeSave(player);
+    if (forceText || locked || document.activeElement !== $('saveText')){
+      $('saveText').value = encoded;
+    }
+    store.set('zxq9-save', encoded);
+  }
+
+  /* --- shop --- */
+  var SHOP = [
+    { id:'potion', label:'回復薬を買う', price:function(){ return 20; },
+      desc:function(){ return '20G / 所持 ' + player.potions + '個'; },
+      buy:function(){ player.potions = Math.min(99, player.potions + 1); return '回復薬を手に入れた。'; } },
+    { id:'heal', label:'全回復', price:function(){ return 30; },
+      desc:function(){ return '30G / HP・MP全回復'; },
+      buy:function(){ player.hp = player.maxHp; mp = maxMp(); return '全回復した。'; } },
+    { id:'atk', label:'鍛錬: ATK+1', price:function(){ return trainPrice.atk; },
+      desc:function(){ return trainPrice.atk + 'G / 現在 ATK ' + player.atk; },
+      buy:function(){ player.atk = Math.min(999, player.atk + 1); trainPrice.atk += 15; return 'ATKが1上がった。'; } },
+    { id:'def', label:'鍛錬: DEF+1', price:function(){ return trainPrice.def; },
+      desc:function(){ return trainPrice.def + 'G / 現在 DEF ' + player.def; },
+      buy:function(){ player.def = Math.min(999, player.def + 1); trainPrice.def += 15; return 'DEFが1上がった。'; } },
+    { id:'maxHp', label:'鍛錬: 最大HP+10', price:function(){ return trainPrice.maxHp; },
+      desc:function(){ return trainPrice.maxHp + 'G / 現在 ' + player.maxHp; },
+      buy:function(){ player.maxHp = Math.min(9999, player.maxHp + 10); player.hp = Math.min(player.maxHp, player.hp + 10); trainPrice.maxHp += 15; return '最大HPが10上がった。'; } }
+  ];
+  function renderShop(){
+    var grid = $('shopGrid');
+    grid.innerHTML = '';
+    SHOP.forEach(function(item){
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.innerHTML = '';
+      btn.appendChild(document.createTextNode(item.label));
+      var small = document.createElement('small');
+      small.textContent = item.desc();
+      btn.appendChild(small);
+      btn.disabled = inBattle || busy || player.gold < item.price();
+      btn.addEventListener('click', function(){
+        if (inBattle || player.gold < item.price()) return;
+        player.gold -= item.price();
+        log(item.buy(), 'good');
+        beep(660, 0.08);
+        render();
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  /* --- battle --- */
+  function sleep(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
+  function rollDamage(attacker, defender, multiplier){
+    var base = attacker.atk * (multiplier || 1) * (0.85 + Math.random()*0.3);
+    var dmg = Math.max(1, Math.round(base) - defender.def);
+    var crit = Math.random() < attacker.luk / 200;
+    if (crit) dmg = Math.max(1, Math.round(dmg * 1.6));
+    return { dmg: dmg, crit: crit };
+  }
+  function startBattle(newEnemy, intro){
+    hidePreview();
+    enemy = newEnemy;
+    inBattle = true;
+    playerGuard = false;
+    enemyGuard = false;
+    mp = maxMp(); /* MPは各戦闘の開始時に全回復 */
+    $('downloadBtn').classList.remove('highlight');
+    $('copyBtn').classList.remove('highlight');
+    log(intro || (enemy.name + ' が現れた！'), 'sys');
+    log('MP全回復（' + mp + ' / ' + maxMp() + '）。', 'dim');
+    beep(220, 0.12);
+    render();
+  }
+  function endBattle(){
+    inBattle = false;
+    enemy = null;
+    playerGuard = false;
+    enemyGuard = false;
+  }
+
+  function playerAttack(multiplier, label){
+    var r = rollDamage(player, enemy, multiplier);
+    var dmg = r.dmg;
+    if (enemyGuard){ dmg = Math.max(1, Math.ceil(dmg / 2)); enemyGuard = false; }
+    enemy.hp -= dmg;
+    log(player.name + 'の' + label + '！ ' + enemy.name + 'に ' + dmg + ' ダメージ' + (r.crit ? '（会心！）' : '') + '。');
+    beep(r.crit ? 880 : 520, 0.08);
+  }
+  function enemyAct(){
+    var roll = Math.random();
+    if (roll < 0.12){
+      enemyGuard = true;
+      log(enemy.name + 'は身を固めている。');
+      return;
+    }
+    var strong = roll > 0.85;
+    var r = rollDamage(enemy, player, strong ? 1.5 : 1);
+    var dmg = r.dmg;
+    if (playerGuard){ dmg = Math.max(1, Math.ceil(dmg / 2)); playerGuard = false; }
+    player.hp -= dmg;
+    log(enemy.name + 'の' + (strong ? '強撃' : '攻撃') + '！ ' + player.name + 'に ' + dmg + ' ダメージ' + (r.crit ? '（会心！）' : '') + '。', 'bad');
+    beep(180, 0.1);
+  }
+  function checkLevelUp(){
+    while (xp >= xpNeed()){
+      xp -= xpNeed();
+      player.lv = Math.min(99, player.lv + 1);
+      pendingLevels++;
+    }
+    if (pendingLevels > 0) showLevelChoices();
+  }
+  function waitLevelUp(){
+    if (pendingLevels <= 0) return Promise.resolve();
+    return new Promise(function(res){ levelUpResolve = res; });
+  }
+  /* priority: 自動選択の優先順位（小さいほど優先） */
+  var LEVEL_CHOICES = [
+    { label:'ATK +2', priority:0, apply:function(){ player.atk = Math.min(999, player.atk + 2); } },
+    { label:'最大HP +12', priority:1, apply:function(){ player.maxHp = Math.min(9999, player.maxHp + 12); player.hp = Math.min(player.maxHp, player.hp + 12); } },
+    { label:'DEF +2', priority:2, apply:function(){ player.def = Math.min(999, player.def + 2); } },
+    { label:'SPD +2', priority:3, apply:function(){ player.spd = Math.min(99, player.spd + 2); } },
+    { label:'LUK +3', priority:4, apply:function(){ player.luk = Math.min(99, player.luk + 3); } },
+    { label:'回復薬 +1', priority:5, apply:function(){ player.potions = Math.min(99, player.potions + 1); } }
+  ];
+  function rollLevelPicks(){
+    var pool = LEVEL_CHOICES.slice();
+    var picks = [];
+    while (picks.length < 3 && pool.length){
+      picks.push(pool.splice(Math.floor(Math.random()*pool.length), 1)[0]);
+    }
+    return picks;
+  }
+  function finishLevelUps(){
+    currentLevelPicks = null;
+    $('levelup').classList.add('hidden');
+    if (levelUpResolve){
+      var resolve = levelUpResolve;
+      levelUpResolve = null;
+      resolve();
+    }
+  }
+  /* 自動選択: 選択肢UIを一切出さず、提示されるはずだった3択から優先順位で即時適用 */
+  function autoResolveLevelUps(){
+    while (pendingLevels > 0){
+      var picks = currentLevelPicks || rollLevelPicks();
+      currentLevelPicks = null;
+      var choice = picks.slice().sort(function(a, b){ return a.priority - b.priority; })[0];
+      var reachedLv = player.lv - pendingLevels + 1;
+      choice.apply();
+      pendingLevels--;
+      log('Lv.' + reachedLv + '！ 自動選択: ' + choice.label, 'good');
+      beep(990, 0.12);
+    }
+    finishLevelUps();
+  }
+  function showLevelChoices(){
+    if (autoLevelUp){ autoResolveLevelUps(); return; }
+    var picks = rollLevelPicks();
+    currentLevelPicks = picks;
+    var box = $('levelChoices');
+    box.innerHTML = '';
+    picks.forEach(function(choice){
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'amber';
+      btn.textContent = choice.label;
+      btn.addEventListener('click', function(){
+        choice.apply();
+        pendingLevels--;
+        currentLevelPicks = null;
+        log('強化: ' + choice.label + '（Lv.' + player.lv + '）', 'good');
+        beep(990, 0.12);
+        if (pendingLevels > 0) showLevelChoices();
+        else finishLevelUps();
+        render();
+      });
+      box.appendChild(btn);
+    });
+    $('levelup').classList.remove('hidden');
+    $('levelup').scrollIntoView({ behavior:'smooth', block:'center' });
+  }
+
+  function onVictory(){
+    var gold = enemy.goldReward || 0;
+    var gainedXp = enemy.xpReward || 0;
+    var name = enemy.name;
+    player.gold = Math.min(999999, player.gold + gold);
+    xp += gainedXp;
+    player.wins++;
+    player.battles++;
+    endBattle();
+    log(name + 'を倒した！ ' + gold + 'G と XP ' + gainedXp + ' を獲得。', 'good');
+    log('今のうちに .zxq9 を出力してバックアップを取れ。', 'sys');
+    $('downloadBtn').classList.add('highlight');
+    $('copyBtn').classList.add('highlight');
+    beep(784, 0.14);
+    return { gold: gold, xp: gainedXp };
+  }
+  function onDefeat(){
+    player.losses++;
+    player.battles++;
+    endBattle();
+    /* curse: partially scramble stats from current save hash */
+    var seed = fnv1aString(JSON.stringify(player) + '#curse#' + player.battles);
+    var ghost = corruptedSave(new TextEncoder().encode(JSON.stringify(player) + '#curse#' + player.battles));
+    var r = mulberry32(seed);
+    ['atk','def','spd','luk'].forEach(function(k){
+      if (r() < 0.7) player[k] = Math.round((player[k] + ghost[k]) / 2);
+    });
+    if (r() < 0.5) player.maxHp = Math.max(10, Math.round((player.maxHp + ghost.maxHp) / 2));
+    player.hp = Math.max(1, Math.ceil(player.maxHp * 0.5));
+    status = 'cursed';
+    log('敗北…… ' + player.name + 'は倒れた。', 'bad');
+    log('セーブデータが呪われた。ステータスが部分的にスクランブルされ、HP50%で復活した。', 'bad');
+    log('バックアップから読み込めば助かる。持っていないなら、この姿で生きろ。', 'sys');
+    beep(110, 0.25);
+  }
+
+  /* --- auto battle engine --- */
+  function turnDelay(){ return speedFast ? 120 : 450; }
+  async function playerAutoTurn(){
+    if (player.hp < player.maxHp * 0.35 && player.potions > 0){
+      player.potions--;
+      var heal = Math.round(player.maxHp * 0.4);
+      player.hp = Math.min(player.maxHp, player.hp + heal);
+      log(player.name + 'は回復薬を使った。HPが ' + heal + ' 回復。', 'good');
+      beep(740, 0.1);
+    } else if (mp >= 5){
+      mp -= 5;
+      playerAttack(1.7, '強撃');
+    } else {
+      playerAttack(1, '攻撃');
+    }
+    render();
+    await sleep(turnDelay() / 2);
+  }
+  async function enemyAutoTurn(){
+    enemyAct();
+    render();
+    await sleep(turnDelay() / 2);
+  }
+  async function runBattle(newEnemy, intro){
+    startBattle(newEnemy, intro);
+    while (enemy && enemy.hp > 0 && player.hp > 0){
+      if (player.spd >= enemy.spd){
+        await playerAutoTurn();
+        if (enemy.hp > 0) await enemyAutoTurn();
+      } else {
+        await enemyAutoTurn();
+        if (player.hp > 0) await playerAutoTurn();
+      }
+      if (enemy.hp > 0 && player.hp > 0){
+        mp = Math.min(maxMp(), mp + 2);
+      }
+      render();
+    }
+    var victory = !!(enemy && enemy.hp <= 0);
+    var rewards = victory ? onVictory() : (onDefeat(), null);
+    render();
+    return { victory: victory, rewards: rewards };
+  }
+  async function runSingle(newEnemy, intro){
+    if (mode !== null || inBattle || pendingLevels > 0) return;
+    mode = 'single';
+    busy = true;
+    $('chainSummary').classList.add('hidden');
+    render();
+    var result = await runBattle(newEnemy, intro);
+    if (result.victory){
+      checkLevelUp();
+      render();
+      await waitLevelUp();
+    }
+    mode = null;
+    busy = false;
+    render();
+  }
+  function finishChain(defeated){
+    var c = chain;
+    var isRecord = c.wins > bestStreak;
+    if (isRecord){
+      bestStreak = c.wins;
+      store.set('zxq9-best-streak', String(bestStreak));
+    }
+    var summary = '連戦結果: ' + c.wins + '連勝 / ' + c.battles + '戦 / 獲得gold合計 ' +
+      c.gold + 'G / 到達Lv.' + player.lv + ' / 最高連勝記録 ' + bestStreak + '連勝' +
+      (isRecord ? '（記録更新！）' : '');
+    log((defeated ? '連戦終了（敗北）。' : '連戦を中断した。') + summary, 'sys');
+    var box = $('chainSummary');
+    box.textContent = summary;
+    box.classList.remove('hidden');
+    mode = null;
+    chain = null;
+    busy = false;
+    render();
+  }
+  async function runChain(){
+    if (mode !== null || inBattle || pendingLevels > 0) return;
+    mode = 'chain';
+    busy = true;
+    chain = { wins: 0, battles: 0, gold: 0, stopRequested: false };
+    $('chainSummary').classList.add('hidden');
+    log('連戦開始！ 敗北するまで戦い続ける。HPは持ち越し、勝利ごとに最大HPの25%回復。', 'sys');
+    render();
+    var defeated = false;
+    while (!chain.stopRequested){
+      var foe = makeEnemy(player, player.battles);
+      var result = await runBattle(foe,
+        '連戦' + (chain.battles + 1) + '戦目 ― ' + foe.name + ' が現れた！');
+      chain.battles++;
+      if (!result.victory){ defeated = true; break; }
+      chain.wins++;
+      chain.gold += result.rewards.gold;
+      var heal = Math.round(player.maxHp * 0.25);
+      player.hp = Math.min(player.maxHp, player.hp + heal);
+      log('連戦ボーナス: HPが ' + heal + ' 回復（最大HPの25%）。現在 ' +
+        chain.wins + '連勝 / 累計 ' + chain.gold + 'G。', 'good');
+      checkLevelUp();
+      render();
+      await waitLevelUp();
+      if (chain.stopRequested) break;
+      log('次の敵が近づいてくる……', 'dim');
+      render();
+      await sleep(speedFast ? 200 : 700);
+    }
+    finishChain(defeated);
+  }
+  $('singleBtn').addEventListener('click', function(){
+    if (isLocked()) return;
+    runSingle(makeEnemy(player, player.battles));
+  });
+  $('chainBtn').addEventListener('click', function(){
+    if (isLocked()) return;
+    runChain();
+  });
+  $('speedBtn').addEventListener('click', function(){
+    speedFast = !speedFast;
+    log('速度: ' + (speedFast ? '高速' : '通常'), 'dim');
+    render();
+  });
+  $('autoLevelBtn').addEventListener('click', function(){
+    autoLevelUp = !autoLevelUp;
+    store.set('zxq9-auto-levelup', autoLevelUp ? '1' : '0');
+    log('レベルアップ自動選択: ' + (autoLevelUp ? 'ON（選択肢は出さない）' : 'OFF（3択で選ぶ）'), 'dim');
+    beep(autoLevelUp ? 880 : 440, 0.08);
+    /* 3択UI表示中にONへ切り替えたら、その場で自動選択して再開する */
+    if (autoLevelUp && pendingLevels > 0) autoResolveLevelUps();
+    render();
+  });
+  $('stopChainBtn').addEventListener('click', function(){
+    if (mode !== 'chain' || !chain) return;
+    chain.stopRequested = !chain.stopRequested;
+    log(chain.stopRequested
+      ? '中断予約: この戦闘が終わったら連戦を終了する。'
+      : '中断予約を取り消した。連戦を続ける。', 'sys');
+    beep(chain.stopRequested ? 330 : 660, 0.08);
+    render();
+  });
+
+  /* --- load / save IO --- */
+  /* --- load preview: 適用前に差分を見せて、コツを学べるようにする --- */
+  var FIELD_LABELS = { name:'名前', lv:'Lv', hp:'HP', maxHp:'最大HP', atk:'ATK', def:'DEF',
+    spd:'SPD', luk:'LUK', gold:'GOLD', potions:'回復薬', wins:'勝ち', losses:'負け', battles:'戦闘数' };
+  var CATEGORY_BADGES = {
+    normal: ['正常', 'badge'],
+    numeric: ['数値改竄', 'badge tampered'],
+    nameCorrupt: ['名前破損', 'badge tampered'],
+    corruption: ['破損変異', 'badge corrupted']
+  };
+  function escapeHtml(v){
+    return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function renderPreview(){
+    var panel = $('previewPanel');
+    if (!pendingPreview){ panel.classList.add('hidden'); return; }
+    panel.classList.remove('hidden');
+    var result = pendingPreview.result;
+    $('previewTitle').textContent =
+      pendingPreview.kind === 'enemy' ? 'セーブ対戦プレビュー' : '読み込みプレビュー';
+    var badge = CATEGORY_BADGES[result.category] || CATEGORY_BADGES.normal;
+    $('previewBadge').textContent = badge[0];
+    $('previewBadge').className = badge[1];
+    var html = '';
+    if (pendingPreview.kind === 'enemy'){
+      $('previewHead').innerHTML = '<tr><th>項目</th><th>敵ステータス</th></tr>';
+      html = SAVE_KEYS.map(function(key){
+        return '<tr><td>' + FIELD_LABELS[key] + '</td><td>' +
+          escapeHtml(result.save[key]) + '</td></tr>';
+      }).join('');
+      $('previewNote').textContent = '確定するとこの敵との戦闘が始まる。やめれば何も起きない。';
+    } else {
+      $('previewHead').innerHTML =
+        '<tr><th>項目</th><th>現在</th><th></th><th>読み込み後</th></tr>';
+      var diffs = diffSaves(player, result.save);
+      if (!diffs.length){
+        html = '<tr><td colspan="4">変化なし</td></tr>';
+      } else {
+        html = diffs.map(function(d){
+          var cls = '', arrow = '';
+          if (typeof d.from === 'number' && typeof d.to === 'number'){
+            if (d.to > d.from){ cls = 'diff-up'; arrow = '↑'; }
+            else { cls = 'diff-down'; arrow = '↓'; }
+          }
+          return '<tr><td>' + FIELD_LABELS[d.key] + '</td><td>' + escapeHtml(d.from) +
+            '</td><td class="' + cls + '">' + arrow + '</td><td class="' + cls + '">' +
+            escapeHtml(d.to) + '</td></tr>';
+        }).join('');
+      }
+      $('previewNote').textContent = '悪くなっていたら「やめる」で無傷。何度でも試せる。';
+    }
+    $('previewBody').innerHTML = html;
+    $('previewConfirmBtn').disabled = isLocked();
+  }
+  function showPreview(kind, text, sourceLabel, scroll){
+    if (guardLocked()) return;
+    pendingPreview = { kind: kind, text: text, sourceLabel: sourceLabel,
+                       result: decodeSave(text) };
+    renderPreview();
+    if (scroll) $('previewPanel').scrollIntoView({ behavior:'smooth', block:'center' });
+  }
+  function hidePreview(){
+    pendingPreview = null;
+    renderPreview();
+  }
+  function diffReport(diffs){
+    if (!diffs.length) return '改竄レポート: 変化なし';
+    return '改竄レポート: ' + diffs.map(function(d){
+      var arrow = '';
+      if (typeof d.from === 'number' && typeof d.to === 'number'){
+        arrow = d.to > d.from ? ' ↑' : ' ↓';
+      }
+      return FIELD_LABELS[d.key] + ' ' + d.from + ' → ' + d.to + arrow;
+    }).join(' / ');
+  }
+  function applyPlayerResult(result, sourceLabel){
+    var diffs = diffSaves(player, result.save);
+    player = result.save;
+    if (player.hp < 1) player.hp = 1;
+    status = result.category === 'corruption' ? 'corrupted'
+      : result.category === 'nameCorrupt' ? 'nameCorrupt'
+      : (result.tampered ? 'tampered' : 'normal');
+    xp = 0;
+    mp = maxMp();
+    playerGuard = false;
+    if (result.category === 'corruption'){
+      log(sourceLabel + ': 復号不能。破損変異 ― 「' + player.name + '」として生まれ変わった。', 'bad');
+      beep(140, 0.2);
+    } else if (result.category === 'nameCorrupt'){
+      log(sourceLabel + ': 名前が壊れた。だが数値は無事だ。「' + player.name + '」として読み込んだ。', 'sys');
+      beep(330, 0.12);
+    } else if (result.tampered){
+      log(sourceLabel + ': 改竄検知。だが罰はない。褒められる。「' + player.name + '」を読み込んだ。', 'sys');
+      beep(880, 0.1);
+    } else {
+      log(sourceLabel + ': 「' + player.name + '」を正常に読み込んだ。', 'good');
+      beep(660, 0.08);
+    }
+    log(diffReport(diffs), 'sys');
+    render(true);
+  }
+  function applyEnemyResult(result){
+    var s = result.save;
+    var foe = {
+      name: s.name, lv: s.lv, hp: Math.max(1, s.hp), maxHp: s.maxHp, atk: s.atk, def: s.def,
+      spd: s.spd, luk: s.luk,
+      goldReward: 12 + s.lv * 3, xpReward: 8 + s.lv * 2
+    };
+    var note = result.category === 'corruption' ? '（破損変異した敵）'
+      : result.category === 'nameCorrupt' ? '（名前破損の敵）'
+      : (result.tampered ? '（改竄検知の敵）' : '');
+    runSingle(foe, 'セーブ対戦: 「' + foe.name + '」が敵として現れた！' + note);
+  }
+  function applyPreview(){
+    if (!pendingPreview) return;
+    if (guardLocked()) return;
+    var p = pendingPreview;
+    pendingPreview = null;
+    renderPreview();
+    if (p.kind === 'enemy') applyEnemyResult(p.result);
+    else applyPlayerResult(p.result, p.sourceLabel);
+  }
+  function readFile(file, handler){
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function(){ handler(String(reader.result || '')); };
+    reader.onerror = function(){ log('ファイルが読めなかった。それでも破損体にはなれる。空で読み込め。', 'bad'); };
+    reader.readAsText(file);
+  }
+
+  $('loadTextBtn').addEventListener('click', function(){
+    showPreview('player', $('saveText').value, '文字列読み込み', true);
+  });
+  $('saveText').addEventListener('input', function(){
+    if (isLocked()) return;
+    var text = $('saveText').value;
+    if (text === encodeSave(player)){ hidePreview(); return; }
+    showPreview('player', text, '文字列読み込み', false);
+  });
+  $('previewConfirmBtn').addEventListener('click', applyPreview);
+  $('previewCancelBtn').addEventListener('click', function(){
+    if (!pendingPreview) return;
+    var kind = pendingPreview.kind;
+    hidePreview();
+    log('プレビューをやめた。現在のセーブは無傷だ。', 'dim');
+    if (kind === 'player') render(true);
+  });
+  $('saveText').addEventListener('paste', function(ev){
+    if (isLocked()){
+      ev.preventDefault();
+      guardLocked();
+    }
+  });
+  $('refreshTextBtn').addEventListener('click', function(){ hidePreview(); render(true); });
+  $('downloadBtn').addEventListener('click', function(){
+    try {
+      var blob = new Blob([encodeSave(player)], { type: 'text/plain;charset=utf-8' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = player.name.replace(/[\\/:*?"<>|]/g, '_') + '.zxq9';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+      $('downloadBtn').classList.remove('highlight');
+      log('.zxq9 を出力した。大事に保管しろ。', 'good');
+    } catch(e){ log('ダウンロードに失敗した。コピーで代用しろ。', 'bad'); }
+  });
+  $('copyBtn').addEventListener('click', function(){
+    var text = encodeSave(player);
+    function done(){ $('copyBtn').classList.remove('highlight'); log('セーブ文字列をコピーした。', 'good'); }
+    function fallback(){
+      $('saveText').value = text;
+      $('saveText').select();
+      try { document.execCommand('copy'); done(); }
+      catch(e){ log('コピーできなかった。文字列を手で選択してコピーしろ。', 'bad'); }
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else fallback();
+  });
+  $('fileBtn').addEventListener('click', function(){
+    if (guardLocked()) return;
+    $('playerFile').click();
+  });
+  $('playerFile').addEventListener('change', function(ev){
+    var file = ev.target.files[0];
+    ev.target.value = '';
+    if (guardLocked()) return;
+    readFile(file, function(t){ showPreview('player', t, 'ファイル読み込み', true); });
+  });
+  $('enemyFileBtn').addEventListener('click', function(){
+    if (guardLocked()) return;
+    $('enemyFile').click();
+  });
+  $('enemyFile').addEventListener('change', function(ev){
+    var file = ev.target.files[0];
+    ev.target.value = '';
+    if (guardLocked()) return;
+    readFile(file, function(t){ showPreview('enemy', t, 'セーブ対戦', true); });
+  });
+  $('newSaveBtn').addEventListener('click', function(){
+    if (guardLocked()) return;
+    var name = $('newName').value.trim().slice(0,16) || '名無し';
+    hidePreview();
+    player = defaultSave(name);
+    status = 'normal';
+    xp = 0;
+    mp = maxMp();
+    playerGuard = false;
+    log('新規セーブ生成: 「' + name + '」が誕生した。', 'sys');
+    beep(660, 0.1);
+    render(true);
+  });
+
+  function wireDrop(el, handler){
+    ['dragenter','dragover'].forEach(function(evName){
+      el.addEventListener(evName, function(ev){
+        ev.preventDefault();
+        if (!isLocked()) el.classList.add('over');
+      });
+    });
+    ['dragleave','drop'].forEach(function(evName){
+      el.addEventListener(evName, function(ev){ ev.preventDefault(); el.classList.remove('over'); });
+    });
+    el.addEventListener('drop', function(ev){
+      if (guardLocked()) return;
+      var file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (file) readFile(file, handler);
+    });
+  }
+  wireDrop($('playerDrop'), function(t){ showPreview('player', t, 'ドロップ読み込み', true); });
+  wireDrop($('enemyDrop'), function(t){ showPreview('enemy', t, 'セーブ対戦', true); });
+  document.addEventListener('dragover', function(ev){ ev.preventDefault(); });
+  document.addEventListener('drop', function(ev){ ev.preventDefault(); });
+
+  $('muteBtn').addEventListener('click', function(){
+    muted = !muted;
+    $('muteBtn').textContent = muted ? '音: OFF' : '音: ON';
+    $('muteBtn').setAttribute('aria-pressed', String(muted));
+    if (!muted) beep(660, 0.06);
+  });
+
+  /* --- first render --- */
+  render(true);
+  log('セーブデータ大戦 ZXQ9 起動。', 'sys');
+  log('「' + player.name + '」Lv.' + player.lv + ' ― 「一戦だけ」か「負けるまで連戦」でオート戦闘開始。戦う前にセーブを書き換えるのも手だ。', 'dim');
+  log('コツ: ### の後ろの半角英字を1文字書き換えると、プレビューにステータスの変化が出る（大文字でも可）。', 'dim');
+  if (status === 'tampered') log('前回のセーブは改竄検知状態だった。勲章だ。', 'sys');
+  if (status === 'nameCorrupt') log('前回のセーブは名前が壊れていた。数値は無事だ。', 'sys');
+  if (status === 'corrupted') log('前回のセーブは破損変異していた。その姿で続行する。', 'bad');
+})();
+</script>
+</body>
+</html>
