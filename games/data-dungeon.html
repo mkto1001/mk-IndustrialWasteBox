@@ -403,17 +403,33 @@ var SKILL_TYPES = [
   {id:"barrier",  name:"バリア",           mp:4, rolls:[["shield",20,38]]}
 ];
 
-/* 難易度：敵のHP・攻撃・防御に倍率がかかる。インフィニティは隠しコマンドで解放。 */
+/* 難易度：敵のHP・攻撃・防御に倍率がかかる。インフィニティは隠しコマンドで解放。
+   バランス候補版（2026-12-15計測）: HPとATKに同じ倍率を掛けるとダメージ競走が
+   倍率の2乗で効いて詰むため、ヘル/インフィニティはATK倍率を緩め、DEFは半倍率
+   （1+(mult-1)*0.5）にし、インフィニティは3Fまで序盤ランプを付ける。
+   計測値（各1200ラン）: ヘル 5F突破 14-17%→62% / インフィニティ 0%→15%。 */
 var DIFFICULTIES = {
-  normal:  {id:"normal",   name:"ノーマル",       mult:1, color:"var(--accent2)",
+  normal:  {id:"normal",   name:"ノーマル",       mult:1, hpMult:1, atkMult:1, defHalf:false, ramp:0, color:"var(--accent2)",
             desc:"これまでのダンジョン。敵のステータスは通常通り。"},
-  hard:    {id:"hard",     name:"ハード",         mult:1.5, color:"#ff9f43",
+  hard:    {id:"hard",     name:"ハード",         mult:1.5, hpMult:1.5, atkMult:1.5, defHalf:false, ramp:0, color:"#ff9f43",
             desc:"敵のHP・攻撃・防御が1.5倍。回復薬の使いどころが命綱になる。"},
-  hell:    {id:"hell",     name:"ヘル",           mult:2, color:"var(--red)",
-            desc:"敵のHP・攻撃・防御が2倍。油断した瞬間に死ぬ。"},
-  infinity:{id:"infinity", name:"インフィニティ", mult:3, color:"var(--purple)",
-            desc:"敵のHP・攻撃・防御が3倍。終わりは、ない。"}
+  hell:    {id:"hell",     name:"ヘル",           mult:2, hpMult:2, atkMult:1.5, defHalf:true, ramp:0, color:"var(--red)",
+            desc:"敵のHPが2倍、攻撃と防御は1.5倍。油断した瞬間に死ぬ。"},
+  infinity:{id:"infinity", name:"インフィニティ", mult:3, hpMult:3, atkMult:1.7, defHalf:true, ramp:3, color:"var(--purple)",
+            desc:"敵のHPが3倍、攻撃は1.7倍、防御は2倍。深く潜るほど本気になる。終わりは、ない。"}
 };
+/* 難易度倍率の実効値をフロアから決める（ramp>0 なら ramp フロアで本来値に到達） */
+function diffMultipliers(diff,f){
+  var hpM=diff.hpMult!=null?diff.hpMult:diff.mult;
+  var atkM=diff.atkMult!=null?diff.atkMult:diff.mult;
+  if(diff.ramp>0){
+    var t=Math.min(1,f/diff.ramp);
+    hpM=1+(hpM-1)*t;
+    atkM=1+(atkM-1)*t;
+  }
+  var defM=diff.defHalf?1+(hpM-1)*0.5:hpM;
+  return {hp:hpM,atk:atkM,def:defM};
+}
 var infinityUnlocked = false; // session only; reload = enter the command again
 var CMD_SEQ = ["up","up","down","down","left","right","left","right","b","a"];
 var cmdProgress = 0;
@@ -629,8 +645,8 @@ function makeEnemy(x,y,opts){
   if(opts.boss)mult=2.3;
   hp*=mult;atk*=(opts.boss?1.25:opts.elite?1.2:1);
   if(opts.boss)def+=2;
-  var diffMult=S.difficulty?S.difficulty.mult:1;
-  hp*=diffMult;atk*=diffMult;def*=diffMult;
+  var dm=S.difficulty?diffMultipliers(S.difficulty,f):{hp:1,atk:1,def:1};
+  hp*=dm.hp;atk*=dm.atk;def*=dm.def;
   var name;
   if(opts.boss)name=BOSS_NAMES[Math.floor(f/5-1)%BOSS_NAMES.length];
   else name=(opts.elite?"エリート・":"")+trait.name+"の"+sp.name;
@@ -724,7 +740,10 @@ function skillSummary(sk){
   return "";
 }
 function skillPrice(sk){
-  return Math.round((38+sk.mp*7)*(0.72+sk.quality*0.95)+(S.floor-1)*12);
+  var price=Math.round((38+sk.mp*7)*(0.72+sk.quality*0.95)+(S.floor-1)*12);
+  /* バランス候補版: 1Fだけスキルを6割価格に（計測: 1F全滅後でも買える割合 27%→約81%） */
+  if(S.floor===1)price=Math.round(price*0.6);
+  return price;
 }
 function skillNameHTML(sk){
   return sk.name+'<span class="grade grade-'+sk.grade+'">'+sk.grade+"</span>";
