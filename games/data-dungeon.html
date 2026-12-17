@@ -20,7 +20,8 @@
 @media (prefers-color-scheme: light){
   :root{
     --bg:#dde2ec; --panel:#f4f6fb; --panel2:#e7ebf4; --line:#bcc5d8;
-    --text:#1c2333; --sub:#5a6579; --accent:#b97f14; --accent2:#0f766e;
+    --text:#1c2333; --sub:#5a6579; --accent:#845b0e; --accent2:#0e6f68;
+    --red:#c90000; --green:#1b722e; --blue:#0060c8; --purple:#8410ff;
     --wall:#8d99b5; --wall-edge:#74829f; --floor:#eef1f8; --floor-seen:#d7dce9;
     --shadow:0 18px 50px rgba(40,50,80,.25);
   }
@@ -119,7 +120,7 @@ button:disabled{opacity:.38;cursor:not-allowed}
 .statgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;text-align:center}
 .statgrid .st{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:.4rem .1rem}
 .statgrid .st b{display:block;font-size:1.12rem;line-height:1.15}
-.statgrid .st span{font-size:.64rem;color:var(--sub);font-weight:700;letter-spacing:.08em}
+.statgrid .st span{font-size:.72rem;color:var(--sub);font-weight:700;letter-spacing:.08em}
 .equip{list-style:none;margin:.7rem 0 0;padding:0;display:grid;gap:.4rem}
 .equip li{display:flex;justify-content:space-between;gap:.6rem;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:.45rem .65rem;font-size:.85rem}
 .equip .slot{color:var(--sub);font-size:.7rem;font-weight:700;letter-spacing:.1em;white-space:nowrap;padding-top:.15rem}
@@ -238,6 +239,12 @@ button:disabled{opacity:.38;cursor:not-allowed}
 .bbtn.atk{background:var(--accent);border-color:var(--accent);color:#1c1607}
 .bbtn.atk small{color:#5c4a12}
 .bbtn:active:not(:disabled){transform:translateY(1px)}
+@media(prefers-color-scheme:light){
+  .bigbtn,.actbtn.primary,.bbtn.atk{color:#fff}
+  .bbtn.atk small{color:#ffeec2}
+  .battle-me .poison{color:#496d0d}
+  .floatnum{color:#1c2333;text-shadow:0 2px 0 rgba(255,255,255,.65),0 0 14px rgba(255,255,255,.5)}
+}
 @media(prefers-reduced-motion:reduce){
   *{animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
@@ -430,6 +437,37 @@ function diffMultipliers(diff,f){
   var defM=diff.defHalf?1+(hpM-1)*0.5:hpM;
   return {hp:hpM,atk:atkM,def:defM};
 }
+/* ライト配色ではJSデータ色（敵・特性・難易度）も文字として出るため、
+   色相を保ったままライト背景でWCAG AA 4.5:1以上になる暗色版へ差し替える */
+var LIGHT_COLOR_MAP = {
+  "#5fd97a":"#1b722e","#c792ff":"#8410ff","#a3c14a":"#586a24","#ff9f43":"#9c4c00",
+  "#e8e4d8":"#6d6140","#7fb069":"#486b38","#7dd3fc":"#036898","#9aa6bd":"#546381",
+  "#e8b44a":"#815c10","#4fd1c5":"#1d6d66","#a3e635":"#496d0d","#ff6b6b":"#c90000",
+  "#ff4757":"#c90011","#ffa502":"#895800","#5aa9ff":"#0060c8","#ff7f50":"#b63100"
+};
+(function(){
+  try{
+    if(!window.matchMedia) return;
+    var mq = window.matchMedia("(prefers-color-scheme: light)");
+    var targets = SPECIES.concat(TRAITS, [DIFFICULTIES.hard]);
+    targets.forEach(function(o){ o._darkColor = o.color; });
+    function apply(){
+      targets.forEach(function(o){
+        o.color = (mq.matches && LIGHT_COLOR_MAP[o._darkColor]) ? LIGHT_COLOR_MAP[o._darkColor] : o._darkColor;
+      });
+      if(typeof S !== "undefined" && S && S.enemies){
+        var rev = {}; Object.keys(LIGHT_COLOR_MAP).forEach(function(k){ rev[LIGHT_COLOR_MAP[k]] = k; });
+        S.enemies.forEach(function(en){
+          if(mq.matches && LIGHT_COLOR_MAP[en.color]) en.color = LIGHT_COLOR_MAP[en.color];
+          else if(!mq.matches && rev[en.color]) en.color = rev[en.color];
+        });
+      }
+      if(typeof render === "function" && typeof S !== "undefined" && S) render();
+    }
+    apply();
+    if(mq.addEventListener) mq.addEventListener("change", apply);
+  }catch(e){}
+})();
 var infinityUnlocked = false; // session only; reload = enter the command again
 var CMD_SEQ = ["up","up","down","down","left","right","left","right","b","a"];
 var cmdProgress = 0;
